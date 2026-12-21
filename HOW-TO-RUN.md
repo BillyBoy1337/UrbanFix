@@ -12,11 +12,14 @@ UrbanFix is a small web app where people report broken EV chargers, and the city
 
 ## Run it in 4 steps
 
-**1. Open a terminal in this folder.**
+**1. Get the code.**
 
 ```sh
+git clone https://github.com/BillyBoy1337/UrbanFix.git
 cd UrbanFix
 ```
+
+Or download the ZIP from GitHub, unzip it and open a terminal in that folder.
 
 **2. Make your `.env` file.**
 

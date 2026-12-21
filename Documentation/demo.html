@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix demo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="demo">Demo</h1>
+<p>A quick tour of UrbanFix, role by role.</p>
+<p>Most of these were taken with sample data. The ones marked <em>(live)</em> come from the full system running in Docker.</p>
+<h3 id="getting-started">Getting started</h3>
+<p><img src="screenshots/preview-home.png" alt="Home page" /></p>
+<p><strong>Home page.</strong> The first thing you see. It explains what UrbanFix does and lets you go to the charger search or sign in.</p>
+<p><img src="screenshots/preview-login.png" alt="Sign-in page" /></p>
+<p><strong>Sign in.</strong> Everyone uses the same login page. What you see after logging in depends on your role.</p>
+<h3 id="citizen">Citizen</h3>
+<p><img src="screenshots/preview-chargers-light.png" alt="Charger search" /></p>
+<p><strong>Charger search.</strong> Search chargers by name, zone or distance, and see them as a list and on a map.</p>
+<p><img src="screenshots/preview-charger-detail.png" alt="Charger details" /></p>
+<p><strong>Charger details.</strong> Info about one charger and its open problems. This is where you start a report.</p>
+<p><img src="screenshots/preview-dashboard-citizen.png" alt="Citizen overview" /></p>
+<p><strong>Citizen overview.</strong> Your reports and what's happening with each of them.</p>
+<p><img src="screenshots/preview-report-form.png" alt="Report form" /></p>
+<p><strong>Report form.</strong> Pick the fault type and how serious it is, mark the position and add 1 to 3 photos. If someone already reported the same fault nearby, both reports get joined into one incident.</p>
+<p><img src="screenshots/preview-incident-citizen.png" alt="Incident page" /></p>
+<p><strong>Incident page.</strong> The full history of one incident, from New to Closed. Once it's fixed the citizen can confirm the repair or complain.</p>
+<p><img src="screenshots/preview-notifications.png" alt="Notifications" /></p>
+<p><strong>Notifications.</strong> You get a notification every time one of your incidents changes.</p>
+<h3 id="moderator">Moderator</h3>
+<p><img src="screenshots/preview-dashboard-moderator.png" alt="Moderator overview" /></p>
+<p><strong>Moderator overview.</strong> New reports waiting to be checked.</p>
+<p><img src="screenshots/preview-moderator-review.png" alt="Moderator review" /></p>
+<p><strong>Reviewing a report.</strong> The moderator looks at the photos and details, then validates or rejects it.</p>
+<p><img src="screenshots/preview-moderator-complaints.png" alt="Complaints" /></p>
+<p><strong>Complaints.</strong> Where citizens' complaints about a repair end up.</p>
+<h3 id="asset-operator">Asset operator</h3>
+<p><img src="screenshots/preview-dashboard-operator.png" alt="Operator overview" /></p>
+<p><strong>Operator overview.</strong> Incidents sorted by priority, so the most urgent ones are at the top.</p>
+<p><img src="screenshots/preview-operator-chargers.png" alt="Charger inventory" /></p>
+<p><strong>Charger inventory.</strong> The operator adds and edits their chargers here.</p>
+<p><img src="screenshots/preview-operator-assign.png" alt="Assign a team" /></p>
+<p><strong>Assigning a team.</strong> The operator picks which technical team should fix the incident.</p>
+<h3 id="technical-team">Technical team</h3>
+<p><img src="screenshots/preview-dashboard-team.png" alt="Team overview" /></p>
+<p><strong>Team overview.</strong> The jobs assigned to this team.</p>
+<p><img src="screenshots/preview-team-repair.png" alt="Recording a repair" /></p>
+<p><strong>Recording a repair.</strong> The team starts the work, writes what they did and marks it resolved.</p>
+<h3 id="administrator">Administrator</h3>
+<p><img src="screenshots/preview-dashboard-admin.png" alt="Admin overview" /></p>
+<p><strong>Admin overview.</strong> Health of every service and its replicas, with a link to Grafana.</p>
+<p><img src="screenshots/real-admin-full.png" alt="Admin overview, all services up" /></p>
+<p><strong>Admin overview, everything running</strong> <em>(live)</em>. All services are up.</p>
+<p><img src="screenshots/real-admin-degraded.png" alt="Admin overview, one replica down" /></p>
+<p><strong>Admin overview, one replica stopped</strong> <em>(live)</em>. I stopped one of the two Assets replicas on purpose. The page shows it as degraded and the app keeps working with the other one.</p>
+<p><img src="screenshots/preview-admin-accounts.png" alt="Accounts" /></p>
+<p><strong>Accounts.</strong> Change roles, connect teams to operators, and suspend or reactivate users.</p>
+<p><img src="screenshots/preview-admin-catalogue.png" alt="Catalogue" /></p>
+<p><strong>Catalogue.</strong> Add charger categories and fault types.</p>
+<p><img src="screenshots/preview-analytics-light.png" alt="Analytics" /></p>
+<p><strong>Analytics.</strong> Filter incidents and see trends, charts and a heat map of where faults happen.</p>
+<p><img src="screenshots/preview-priority-simulator.png" alt="Priority simulator" /></p>
+<p><strong>Priority simulator.</strong> Change the weights of the priority score (severity, number of reports, age, zone) and preview the new ranking before saving it.</p>
+<h3 id="everyone">Everyone</h3>
+<p><img src="screenshots/preview-profile.png" alt="Profile" /></p>
+<p><strong>Profile and settings.</strong> Change your details, password and theme.</p>
+<h3 id="dark-theme">Dark theme</h3>
+<p><img src="screenshots/preview-dashboard-citizen-dark.png" alt="Citizen overview dark" /></p>
+<p><strong>Citizen overview in dark theme.</strong></p>
+<p><img src="screenshots/preview-chargers-dark.png" alt="Charger map dark" /></p>
+<p><strong>Charger map in dark theme.</strong></p>
+<p><img src="screenshots/real-popup-dark.png" alt="Map popup dark" /></p>
+<p><strong>Map popup in dark theme</strong> <em>(live)</em>. Clicking a charger on the map opens a small popup.</p>
+<p><img src="screenshots/preview-analytics-dark.png" alt="Analytics dark" /></p>
+<p><strong>Analytics in dark theme.</strong></p>
+<h3 id="on-a-phone">On a phone</h3>
+<p><img src="screenshots/preview-mobile-citizen.png" alt="Mobile overview" /></p>
+<p><strong>Citizen overview on a phone.</strong> The layout changes for narrow screens.</p>
+<p><img src="screenshots/preview-mobile-report.png" alt="Mobile report" /></p>
+<p><strong>Report form on a phone.</strong> So people can report a fault right there at the charger.</p>
+<p>To run it yourself, see <a href="how-to-run.html">how to run UrbanFix</a>.</p>
+</main>
+</body>
+</html>
