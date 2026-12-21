@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix architecture</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-architecture">UrbanFix architecture</h1>
+<p>This document explains which services exist, how they talk to each other, what happens when one of them fails, and how the system is observed. Container ports, volumes and start modes are in the <a href="deployment.html">deployment guide</a>. Login and permissions are in the <a href="security.html">security guide</a>.</p>
+<ul>
+<li><a href="#where-the-reasons-come-from">Where the reasons come from</a></li>
+<li><a href="#system-context">System context</a></li>
+<li><a href="#services-and-responsibilities">Services and responsibilities</a></li>
+<li><a href="#where-the-suggested-services-live">Where the suggested services live</a></li>
+<li><a href="#microservices-or-one-application">Microservices or one application</a></li>
+<li><a href="#service-communication">Service communication</a></li>
+<li><a href="#request-flows">Request flows</a></li>
+<li><a href="#resilience">Resilience</a></li>
+<li><a href="#observability">Observability</a></li>
+<li><a href="#design-decisions-and-trade-offs">Design decisions and trade-offs</a></li>
+<li><a href="#how-the-design-evolved">How the design evolved</a></li>
+<li><a href="#where-to-find-it-in-the-code">Where to find it in the code</a></li>
+</ul>
+<h2 id="where-the-reasons-come-from">Where the reasons come from</h2>
+<p>Some reasons in this documentation were written down during development, and others were not. The text separates them:</p>
+<ul>
+<li><strong>Recorded reason</strong>: found in the assignment, an earlier version of the project documents, a code comment, or a measurement log. The <a href="#how-the-design-evolved">last section</a> lists the main changes.</li>
+<li><strong>Justification</strong>: no earlier record exists. It explains why the present design is reasonable, and is not a claim about what was discussed at the time.</li>
+</ul>
+<p>Where a paragraph has no label, read its reasons as justification.</p>
+<h2 id="system-context">System context</h2>
+<p>Five kinds of user reach UrbanFix through a browser. An API client such as Postman can use the same entry point. The only external system needed at run time is the OpenStreetMap tile server, and the browser contacts it directly. UrbanFix does not connect to physical chargers: every status shown comes from reports made by people.</p>
+<p><a href="diagrams/D01-system-context.svg"><img src="diagrams/D01-system-context.svg" alt="Diagram D01-system-context" /></a></p>
+<p><strong>Diagram D01. System context.</strong> Flowchart in the style of a C4 context diagram; not a formal UML diagram. Tile links are drawn for two users to keep it readable, but every page with a map loads tiles the same way. Sources: <span title="frontend/src/main/java/pt/urbanfix/frontend/BrowserSecurity.java"><code>BrowserSecurity.java</code></span>, <span title="frontend/src/main/resources/static/js/map.js"><code>map.js</code></span>. <a href="diagrams/D01-system-context.svg">SVG</a></p>
+<h2 id="services-and-responsibilities">Services and responsibilities</h2>
+<p><a href="diagrams/D02-architecture.svg"><img src="diagrams/D02-architecture.svg" alt="Diagram D02-architecture" /></a></p>
+<p><strong>Diagram D02. Overall architecture.</strong> UML-inspired flowchart. Gateway and Frontend also send metrics and traces; those two lines are omitted to avoid crossings. The Gateway has no route to Photos. Sources: <span title="pom.xml"><code>pom.xml</code></span>, <span title="compose.yaml"><code>compose.yaml</code></span>, <span title="gateway/src/main/resources/application.properties">Gateway routes</span>. <a href="diagrams/D02-architecture.svg">SVG</a></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Responsibility</th>
+<th>Data it owns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Discovery</td>
+<td>Eureka registry. Services register here and look each other up by name</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Gateway</td>
+<td>Single public entry point on port 8080. Routes <code>/api/**</code> to the owning service and everything else to Frontend</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Frontend</td>
+<td>Renders all pages, keeps the browser session, checks CSRF, calls the other services</td>
+<td>Session in memory</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Accounts, passwords, roles, suspension, preferences, teams, token signing</td>
+<td><code>identity</code> database</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>Charger inventory, categories and fault types, charger search by zone, radius and filters</td>
+<td><code>assets</code> database</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>Reports, grouping, workflow, moderation, complaints, notifications, priority, analytics, reputation</td>
+<td><code>incidents</code> database</td>
+</tr>
+<tr>
+<td>Photos</td>
+<td>Checks, re-encodes, stores and serves images and thumbnails</td>
+<td><code>photos</code> database</td>
+</tr>
+</tbody>
+</table></div>
+<p>There is also a <code>shared</code> Maven module. It holds the request and response records, the role check, the internal credential check and the common security configuration. It is a library inside the other services, not a running service.</p>
+<h3 id="where-the-suggested-services-live">Where the suggested services live</h3>
+<p>The assignment suggests more services and says the group may decide on others. I kept three of the suggestions inside the service that already owns the data:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Suggested service</th>
+<th>Where it is in UrbanFix</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Location / GPS</td>
+<td>Charger search is in Assets; grouping by distance and incident search are in Incidents</td>
+<td>Both queries need a database filter on the rows they return. A separate service would need copies of the coordinates</td>
+</tr>
+<tr>
+<td>Notifications</td>
+<td>Incidents</td>
+<td>A notification is written in the same database transaction as the status change, so one cannot exist without the other</td>
+</tr>
+<tr>
+<td>Administration</td>
+<td>Accounts in Identity, weights and statistics in Incidents, catalogue in Assets, pages and service status in Frontend</td>
+<td>Each administrative action changes data that one service already owns</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Recorded reason.</strong> The README of the first release states that UrbanFix &quot;keeps location, moderation, and notifications with the services that own their data&quot;. The three explanations in the table are the justification.</p>
+<p>The cost is that Incidents is the largest service. If it needed to grow further, notifications would be the first part to move out, probably together with a message broker.</p>
+<h3 id="how-the-boundaries-were-drawn">How the boundaries were drawn</h3>
+<p>One question explains the boundaries: <em>which data must change together?</em></p>
+<ul>
+<li>A status change, its history entry and its notifications must all be saved or all fail. They are in one service and one transaction.</li>
+<li>A password change has nothing to do with an incident, so accounts are separate.</li>
+<li>A charger exists before and after any fault, and is read by visitors who never report anything. The catalogue is separate, and it can be replicated without copying the workflow.</li>
+<li>Images need much more memory per request than the other data. Photos is separate, so decoding a large image does not use the memory of the service that runs the workflow.</li>
+</ul>
+<p>Each service is the only one that changes its data. Other services ask through its API. This is visible in the database as well: every service has its own database and login, described in the <a href="database-design.html#why-one-database-per-service">database document</a>.</p>
+<h2 id="microservices-or-one-application">Microservices or one application</h2>
+<p><strong>What was implemented.</strong> Seven Spring Boot applications, each with its own process, configuration and container.</p>
+<p><strong>Why.</strong> <em>Recorded reason:</em> the assignment requires independent services, a registry, a gateway and a replicated service. It is not a decision that the size of UrbanFix would justify alone. For 36 chargers and a few users, one Spring Boot application with the same packages would be simpler.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>One application</th>
+<th>UrbanFix services</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Call between two parts</td>
+<td>Java method, cannot be lost</td>
+<td>HTTP request, can be slow or fail</td>
+</tr>
+<tr>
+<td>Save a report with its photos</td>
+<td>One transaction</td>
+<td>Two databases; a retry and a cleaning job replace the transaction</td>
+</tr>
+<tr>
+<td>Check a user</td>
+<td>Read the session</td>
+<td>Ask Identity on every request</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>One JVM</td>
+<td>Seven JVMs, eight with the second Assets replica</td>
+</tr>
+<tr>
+<td>Add a second copy of the catalogue</td>
+<td>Copy everything</td>
+<td>Copy Assets only</td>
+</tr>
+<tr>
+<td>A problem in image decoding</td>
+<td>Can stop the whole application</td>
+<td>Stops Photos. Login, search and the queue continue</td>
+</tr>
+<tr>
+<td>Find the cause of a slow request</td>
+<td>One log</td>
+<td>A trace across several services</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What the project gains.</strong> Data ownership is enforced and not only agreed. Assets can be replicated alone. Services fail separately: without Photos nobody can send a report, but operators still see their queue.</p>
+<p><strong>What it costs.</strong> Most of the code for timeouts, fallbacks, introspection, submission keys and photo cleaning exists only because the parts are separate. The memory of seven JVMs is also the reason for the <a href="deployment.html#why-three-modes">lightweight mode</a>.</p>
+<p><strong>Alternative.</strong> A <em>modular monolith</em>: one application with strict packages and separate schemas. It keeps the boundaries without the network, and would be the better choice for a small real team. It does not meet the assignment.</p>
+<h2 id="service-communication">Service communication</h2>
+<p>Every call between UrbanFix services is synchronous HTTP with JSON, declared as an OpenFeign interface. Spring Cloud LoadBalancer chooses an instance from the Eureka registry. There is no message broker.</p>
+<p><a href="diagrams/D04-service-communication.svg"><img src="diagrams/D04-service-communication.svg" alt="Diagram D04-service-communication" /></a></p>
+<p><strong>Diagram D04. Service communication.</strong> Flowchart. Thin arrows are Gateway routes and thick arrows are OpenFeign clients. Sources: <span title="gateway/src/main/resources/application.properties">Gateway routes</span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/ReportingClients.java"><code>ReportingClients.java</code></span>, <span title="shared/src/main/java/pt/urbanfix/shared/IdentityAccessClient.java"><code>IdentityAccessClient.java</code></span>, <span title="photos/src/main/java/pt/urbanfix/photos/PhotoReconciliation.java"><code>PhotoReconciliation.java</code></span>, the <code>*Client.java</code> files in <span title="frontend/src/main/java/pt/urbanfix/frontend">Frontend</span>. <a href="diagrams/D04-service-communication.svg">SVG</a></p>
+<h3 id="how-the-parts-work-together">How the parts work together</h3>
+<p>Eureka, LoadBalancer, OpenFeign and Resilience4j are separate libraries, but one call uses all of them. This happens when Incidents runs <code>assets.charger(id)</code>:</p>
+<ol>
+<li><strong>OpenFeign</strong> receives the Java call and knows its target: <code>GET /api/assets/{id}</code> at the service name <code>assets</code>.</li>
+<li><strong>Resilience4j</strong> checks its circuit breaker. If it is open, the call fails at once and step 6 follows.</li>
+<li><strong>LoadBalancer</strong> takes the instances of <code>assets</code> from the local copy of the <strong>Eureka</strong> registry and selects one.</li>
+<li>The HTTP request goes directly to that container. Neither Eureka nor the Gateway is on the path.</li>
+<li><strong>Micrometer</strong> measures the call and adds the trace identifiers to its headers, so Zipkin can connect both sides.</li>
+<li>If the call fails, the <strong>fallback</strong> decides. A 4xx answer is passed on. A timeout or connection error becomes 503.</li>
+</ol>
+<p>The Gateway uses the same registry: a route such as <code>lb://assets</code> starts at step 3. If one part is missing, the others lose their purpose. Without Eureka the load balancer has no list, without the load balancer the second replica gets no requests, and without timeouts the breaker sees a failure too late.</p>
+<p>The client interfaces list only the endpoints that the caller needs. Request and response records come from the <code>shared</code> module, so both sides compile against the same fields.</p>
+<h3 id="why-calls-are-synchronous">Why calls are synchronous</h3>
+<p><strong>What was implemented.</strong> The caller waits for the answer. There is no queue between services.</p>
+<p><strong>Justification.</strong> Almost every call is a question whose answer is needed immediately: is this token valid, does this charger exist, are these files real images? The citizen also expects to see the incident right after pressing the button.</p>
+<p><strong>Alternative.</strong> A message broker would let a service accept work while another one is down. It fits events that nobody waits for, such as sending an email. It would add a container, message formats, repeated delivery and the question of when data becomes consistent. With notifications stored as rows in the same database, no such event exists here yet.</p>
+<p><strong>Cost.</strong> Availability is combined. Saving a report needs Incidents, Identity, Assets and Photos at the same moment:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Service stopped</th>
+<th>Still works</th>
+<th>Does not work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity</td>
+<td>Pages for visitors: home, charger search</td>
+<td>Login and every protected page or request (503)</td>
+</tr>
+<tr>
+<td>Assets, both replicas</td>
+<td>Incident list, details and workflow</td>
+<td>Charger search, new reports</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>Charger search. The map shows chargers without fault status</td>
+<td>Reports, queue, notifications, analytics</td>
+</tr>
+<tr>
+<td>Photos</td>
+<td>Queue, moderation, resolving without a photo</td>
+<td>New reports, images</td>
+</tr>
+<tr>
+<td>Frontend</td>
+<td>REST API through the Gateway</td>
+<td>All pages</td>
+</tr>
+<tr>
+<td>Gateway</td>
+<td>Nothing for users. Services still call each other</td>
+<td>Everything public</td>
+</tr>
+<tr>
+<td>Discovery</td>
+<td>Calls that use the registry copies the clients already have</td>
+<td>Finding new or restarted instances</td>
+</tr>
+</tbody>
+</table></div>
+<p>Protected requests during an Identity outage and the loss of one Assets replica were tested. The other rows follow from the code and the configuration and were not tested as complete outages.</p>
+<h3 id="how-a-service-finds-another-one">How a service finds another one</h3>
+<ol>
+<li>Each service registers in Eureka with its IP address and renews that registration every 5 seconds.</li>
+<li>Clients download the registry every 5 seconds, and the load balancer caches its instance list for 5 seconds.</li>
+<li>A Feign client asks for <code>assets</code>, not for an address. The load balancer selects one of the registered instances.</li>
+<li>If an instance stops renewing, its lease expires after 15 seconds and Eureka removes it.</li>
+</ol>
+<p>These times are shorter than the Eureka defaults because the demonstration stops a replica live. They are set in <span title="compose.yaml"><code>compose.yaml</code></span> and in the <code>application.properties</code> files. <em>Recorded reason</em> for the 15-second lease: a 30-second lease was tried, made crash recovery slower, and was reverted.</p>
+<p>Eureka only keeps the list. It never forwards a request, so it is not a bottleneck, but its information is always some seconds old.</p>
+<p><strong>Alternatives.</strong> Docker Compose already gives every service a DNS name, and Prometheus uses exactly that. It would work for services with one instance. Eureka adds client-side selection between replicas, readable registration data for the administrator page, and is what the assignment asks for. Kubernetes would replace Eureka with its own service objects.</p>
+<h3 id="what-the-gateway-does-and-does-not-do">What the Gateway does and does not do</h3>
+<p>The Gateway is almost only configuration: <span title="gateway/src/main/resources/application.properties">five routes</span>. Specific paths are tested first. The route <code>/**</code> to Frontend has order 100, so it receives what no other route wants.</p>
+<ul>
+<li>It routes by path, sends the <code>Authorization</code> header on unchanged, and refuses incident requests over 22 MB. Three photos of 5 MB grow to about 20 MB when they are written as Base64 in JSON, so a legal report still fits.</li>
+<li>It does <strong>not</strong> check tokens. Each service does that, so a service is also protected when it is called directly on its own port.</li>
+<li>It has no route for <code>/internal/**</code> or for Photos. Such a request reaches Frontend, which has no page for it.</li>
+<li>It uses WebFlux (non-blocking) while the other services use Spring MVC. <em>Justification:</em> a gateway mostly waits for other services, and non-blocking I/O holds few threads while waiting.</li>
+</ul>
+<p><strong>Alternatives.</strong> Nginx or Traefik could route with less memory, but would need another way to read Eureka. Publishing each service would need no gateway, but the browser would need several addresses and cross-origin rules.</p>
+<h3 id="gateway-in-front-of-frontend">Gateway in front of Frontend</h3>
+<p>The assignment describes the Gateway as the entry point and also suggests placing a gateway behind the front-end so that it does not carry HTML and images. I chose one Gateway in front of everything. The browser then has one address, the REST API and the pages share it, and Docker publishes one application port. The cost is that page and image traffic also passes through the Gateway. Frontend does not send its own service calls back through the Gateway; it uses OpenFeign and Eureka directly.</p>
+<h2 id="request-flows">Request flows</h2>
+<p>These flows show how controllers, clients, checks and tables work together. Each one is explained in one place only:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Flow</th>
+<th>Where it is explained</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A citizen logs in</td>
+<td><a href="security.html#login-step-by-step">Security: login step by step</a></td>
+</tr>
+<tr>
+<td>An administrator suspends a user</td>
+<td><a href="security.html#suspension-step-by-step">Security: suspension</a></td>
+</tr>
+<tr>
+<td>A citizen reports a fault with photos</td>
+<td><a href="business-logic.html#submission-step-by-step">Business logic: submission step by step</a></td>
+</tr>
+<tr>
+<td>UrbanFix creates or joins an incident</td>
+<td><a href="business-logic.html#grouping">Business logic: grouping</a></td>
+</tr>
+<tr>
+<td>A moderator validates, an operator assigns, a team resolves</td>
+<td><a href="business-logic.html#workflow-step-by-step">Business logic: workflow step by step</a></td>
+</tr>
+<tr>
+<td>The priority score changes</td>
+<td><a href="business-logic.html#when-the-score-changes">Business logic: when the score changes</a></td>
+</tr>
+<tr>
+<td>An administrator views analytics</td>
+<td><a href="business-logic.html#analytics">Business logic: analytics</a></td>
+</tr>
+<tr>
+<td>An operator opens the overview</td>
+<td><a href="#what-one-page-costs">Below</a></td>
+</tr>
+<tr>
+<td>An Assets replica stops</td>
+<td><a href="#losing-one-assets-replica">Below</a></td>
+</tr>
+<tr>
+<td>Identity stops</td>
+<td><a href="#losing-identity">Below</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="what-one-page-costs">What one page costs</h3>
+<p>The operator overview shows the price of small services with clear rules. One browser request to <code>/overview</code> becomes:</p>
+<ol>
+<li><code>SessionGuard</code> asks Identity for the current profile.</li>
+<li><code>OverviewPages.operator</code> calls Incidents five times (queue, and one count for each of four states) and Assets once (own chargers).</li>
+<li>Each of these six services calls checks the token with Identity again.</li>
+</ol>
+<p>By reading the code, that is 13 internal requests for one page: seven to Identity, five to Incidents and one to Assets. They run one after another. For the demonstration this is acceptable. If the page became slow, the first improvements would be one summary endpoint in Incidents instead of five calls, and a cache of a few seconds for token checks. The cache would delay a suspension by the same few seconds.</p>
+<h2 id="resilience">Resilience</h2>
+<p>In a distributed application a call can fail, be slow, or succeed while its answer is lost. The third case is the most difficult, because the caller cannot see the difference. Timeouts and breakers handle the first two. The <a href="business-logic.html#submitting-a-report">submission key</a> handles the third.</p>
+<p>Four mechanisms work together:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Setting</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Feign timeouts</td>
+<td>Connect 1.5 s (Frontend 2 s, Frontend to Identity 3 s); read 12 s (Assets 4 s, Frontend to Incidents 20 s)</td>
+<td>A slow service cannot hold a request for ever</td>
+</tr>
+<tr>
+<td>Resilience4j time limiter</td>
+<td>15 s in Incidents and Photos, 6 s in Assets, 25 s in Frontend</td>
+<td>Upper limit for the whole call</td>
+</tr>
+<tr>
+<td>Resilience4j circuit breaker</td>
+<td>In Incidents: last 10 calls, at least 5 calls, open for 10 s. Other services use the library defaults</td>
+<td>Stops calling a dependency that keeps failing</td>
+</tr>
+<tr>
+<td>Fail-closed fallback</td>
+<td><code>FeignUnavailableFallbacks.failClosed</code></td>
+<td>Returns HTTP 503 instead of invented data</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How the limits fit together.</strong> Inside each client, connect plus read time is shorter than the time limiter: 13.5 s of 15 s in Incidents, 5.5 s of 6 s in Assets, at most 22 s of 25 s in Frontend. The HTTP client therefore gives up first, with a precise error, and the limiter is only the last barrier. <em>Recorded reason:</em> the requirements table of the first release states that transport timeouts run inside the Resilience4j deadlines.</p>
+<p>The limits do not add up along a whole chain. Saving a report makes several calls one after another, and each may use its own limit. In one test a report took about 31 s, longer than the 20 s Frontend waits for Incidents. The work was saved, and the same submission key makes the repeated attempt safe.</p>
+<p><strong>How the circuit breaker works in Incidents.</strong> It remembers the last 10 calls. After at least 5 calls, if half of them failed, it opens. For 10 seconds every call fails immediately, without using a thread or a connection. Then up to 10 test calls are allowed. If enough of them work, it closes. The 50% threshold and the number of test calls are library defaults; the other numbers are in <span title="incidents/src/main/resources/application.properties"><code>application.properties</code></span>.</p>
+<p><strong>Why there is no automatic retry.</strong> A retry is safe for reading and dangerous for writing: the first attempt may have worked. It also sends more requests to a service that is already slow. The present version leaves the decision to the user, who can repeat a report safely. A single retry for <code>GET</code> requests at the Gateway would hide most replica failures, and is listed as future work.</p>
+<p>A 4xx answer, such as &quot;wrong password&quot;, means the other service is working. <code>ClientRejection</code> therefore keeps those answers out of the circuit breaker's failure count.</p>
+<p><strong>Fail closed or fail open.</strong> When a permission cannot be checked, UrbanFix refuses (<em>fail closed</em>). The rule behind it is to choose the mistake that does less damage, and this rule does not always give the same answer.</p>
+<p>There is one fallback that does not return an error. When Photos cannot ask Incidents whether a photo batch is still used, the fallback answers &quot;yes&quot;. Deleting a photo by mistake would be worse than keeping an unused one for longer. <em>Recorded reason:</em> the comment in <span title="photos/src/main/java/pt/urbanfix/photos/PhotoReconciliation.java"><code>PhotoReconciliation.java</code></span> says so.</p>
+<p>Some pages also continue with less information. The charger list is shown without fault colours when Incidents does not answer, and the administrator overview writes &quot;Unavailable&quot; for a missing number. <em>Recorded reason:</em> &quot;Service status matters most during an outage, so one failed dependency must not hide this page&quot; (<span title="frontend/src/main/java/pt/urbanfix/frontend/OverviewPages.java"><code>OverviewPages.java</code></span>).</p>
+<h3 id="losing-one-assets-replica">Losing one Assets replica</h3>
+<p><a href="diagrams/D16-assets-replica-loss.svg"><img src="diagrams/D16-assets-replica-loss.svg" alt="Diagram D16-assets-replica-loss" /></a></p>
+<p><strong>Diagram D16. Loss of one Assets replica.</strong> UML sequence diagram. Sources: <span title="compose.yaml"><code>compose.yaml</code></span> lease settings, <span title="gateway/src/main/resources/application.properties">Gateway properties</span>. <a href="diagrams/D16-assets-replica-loss.svg">SVG</a></p>
+<p><strong>Why Assets.</strong> The assignment asks for at least one service with two replicas. <em>Justification:</em> Assets is read often, keeps nothing in memory between requests, and both replicas use the same database, so it does not matter which one answers. Frontend would not work this way, because a browser session exists only in the memory of one instance.</p>
+<p>Replication keeps the catalogue available, but the switch is not free of errors. The Gateway has no retry or circuit breaker, so a request sent to the stopped replica fails. I measured this:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Failed requests</th>
+<th>Last failure after the stop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Graceful stop</td>
+<td>3 of 182</td>
+<td>5.1 s</td>
+</tr>
+<tr>
+<td>Abrupt crash, several runs</td>
+<td>4 to 7 per run</td>
+<td>32 to 52 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>A crash takes longer than the 15-second lease because several waits follow each other: the lease must expire, Eureka must remove the entry (it checks every 5 s), clients must fetch the new list (every 5 s), and the load balancer must refresh its cache (5 s). During this time, each request to the dead address may also wait for its connect timeout.</p>
+<p>The <a href="testing-and-evaluation.html#failover-and-recovery">testing document</a> has the method. Requests that go directly through the Gateway return HTTP 500 in this window, and pages return 503.</p>
+<h3 id="losing-identity">Losing Identity</h3>
+<p>Every protected request needs an answer from Identity, so there is no safe default when it is down.</p>
+<p><a href="diagrams/D17-identity-outage.svg"><img src="diagrams/D17-identity-outage.svg" alt="Diagram D17-identity-outage" /></a></p>
+<p><strong>Diagram D17. Identity outage.</strong> UML sequence diagram. The API request goes through the Gateway, which is omitted here. Sources: <span title="shared/src/main/java/pt/urbanfix/shared/ServiceSecurity.java"><code>ServiceSecurity.java</code></span>, <span title="frontend/src/main/java/pt/urbanfix/frontend/BrowserSecurity.java"><code>BrowserSecurity.java</code></span>, <span title="shared/src/main/java/pt/urbanfix/shared/FeignUnavailableFallbacks.java"><code>FeignUnavailableFallbacks.java</code></span>. <a href="diagrams/D17-identity-outage.svg">SVG</a></p>
+<p>The system refuses access during the outage and works again afterwards with the original session or token. <code>scripts/smoke-login.py</code> checks this. During the test, Prometheus showed the breaker in Incidents open. I did not observe an open breaker in the Assets replica test, because one healthy replica remained.</p>
+<h2 id="observability">Observability</h2>
+<p>Three tools answer three different questions:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Where to look</th>
+<th>Why there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is a service running and ready?</td>
+<td>Administrator overview, readiness endpoint</td>
+<td>Answers now, for each instance</td>
+</tr>
+<tr>
+<td>How many requests fail or are slow?</td>
+<td>Prometheus and Grafana</td>
+<td>Numbers over time, without details of one request</td>
+</tr>
+<tr>
+<td>Why was <em>this</em> request slow?</td>
+<td>Zipkin</td>
+<td>The path and duration of one request through every service</td>
+</tr>
+<tr>
+<td>Which incident is most urgent?</td>
+<td>Operator queue, or the business dashboard</td>
+<td>Business data, not technical data</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How a metric reaches the dashboard.</strong> A service counts requests in memory and publishes the totals at <code>/actuator/prometheus</code>. Prometheus reads them every 10 seconds and stores a time series for each instance. Grafana sends a PromQL query when a person opens the dashboard.</p>
+<p><strong>How a trace is created.</strong> The Gateway starts a trace and puts its identifier in the request headers. Feign sends the same headers with the next call. Each service reports its own part to Zipkin, which joins the parts with the same identifier.</p>
+<p><a href="diagrams/D22-metrics-and-tracing.svg"><img src="diagrams/D22-metrics-and-tracing.svg" alt="Diagram D22-metrics-and-tracing" /></a></p>
+<p><strong>Diagram D22. Metrics and tracing.</strong> Flowchart. Prometheus pulls metrics, while the services push traces to Zipkin. Sources: <span title="deploy/observability/prometheus.yml"><code>prometheus.yml</code></span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/IncidentPriorityMetrics.java"><code>IncidentPriorityMetrics.java</code></span>, <span title="frontend/src/main/java/pt/urbanfix/frontend/PlatformMonitor.java"><code>PlatformMonitor.java</code></span>. <a href="diagrams/D22-metrics-and-tracing.svg">SVG</a></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Dashboard</th>
+<th>Panels</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Technical</td>
+<td>HTTP request rate, 5xx rate, JVM heap used, p95 latency</td>
+</tr>
+<tr>
+<td>Business (Module D)</td>
+<td>Priority ranking, incidents by state, mean resolution time, active incidents</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why metrics are pulled.</strong> If Prometheus stops, the services continue without noticing, and a service that cannot be read is itself a signal (<code>up</code> = 0). Traces are pushed, because each request is different and cannot be read later.</p>
+<p><strong>Limits.</strong> The four business values are refreshed every 30 seconds and read every 10, so Grafana can be about 40 seconds behind the operator queue. The priority metric has one label value for each incident, which is why it stops at 100 incidents: every new value creates another time series. No alerts are configured, so a person must look.</p>
+<p><strong>Alternatives.</strong> Central log collection (for example Loki or Elasticsearch) was not added. Logs are read with <code>docker compose logs</code>, which is enough on one computer and would not be on several.</p>
+<p>Prometheus asks Docker DNS for every address behind a service name. This is why the two Assets replicas appear as two separate targets.</p>
+<p>The administrator overview combines three sources and keeps the result for 5 seconds. Eureka says which instances should exist, the readiness endpoint of each instance says whether it can serve requests, and Prometheus says which targets it can scrape. If Prometheus does not answer, the page says so and still shows availability from the readiness checks.</p>
+<p><img src="screenshots/real-admin-full.png" alt="Administrator overview with all services available" /></p>
+<p><em>Real full deployment: all services available, both Assets replicas ready.</em></p>
+<p><img src="screenshots/real-admin-degraded.png" alt="Administrator overview after one Assets replica stopped" /></p>
+<p><em>Real full deployment: one Assets replica stopped, so Assets is shown as degraded.</em></p>
+<h2 id="design-decisions-and-trade-offs">Design decisions and trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Benefit</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Synchronous REST only</td>
+<td>Simple to follow, test and trace</td>
+<td>A caller waits for its dependencies, and an outage is visible to the user</td>
+</tr>
+<tr>
+<td>Check every token with Identity</td>
+<td>Suspension and role changes take effect on the next request</td>
+<td>One more internal call per request, and Identity is a critical dependency</td>
+</tr>
+<tr>
+<td>One database per service on one server</td>
+<td>Services cannot read each other's tables, and the laptop runs one PostgreSQL container</td>
+<td>The PostgreSQL server itself is a single point of failure</td>
+</tr>
+<tr>
+<td>Names and labels copied into an incident</td>
+<td>History stays correct if a charger is renamed later</td>
+<td>Some data is stored twice</td>
+</tr>
+<tr>
+<td>Remote calls inside the report transaction</td>
+<td>Submission locks stay held, so a duplicate retry waits for the first attempt</td>
+<td>A slow Photos or Assets call keeps a database connection busy</td>
+</tr>
+<tr>
+<td>Frontend session in memory</td>
+<td>No extra session store</td>
+<td>Frontend cannot be replicated without sticky sessions or a shared store, and a restart signs users out</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a href="technology-stack.html">technology document</a> has the same analysis for each product, and the <a href="business-logic.html">business logic</a>, <a href="database-design.html">database</a> and <a href="security.html">security</a> documents for their own decisions.</p>
+<h2 id="how-the-design-evolved">How the design evolved</h2>
+<p>The final design is not the first one. The changes come from the Git history. The last column says whether the reason was written down at the time or is inferred now from the change and its tests:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Change</th>
+<th>Commit</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 Dec 2026</td>
+<td>Platform first: registry, Gateway, Frontend and one service with a database</td>
+<td><code>96b1e26</code></td>
+<td>Inferred: prove the route through all layers before adding features</td>
+</tr>
+<tr>
+<td>11 Dec</td>
+<td>Fail-closed fallbacks, separate messages for a wrong password and an outage</td>
+<td><code>4b8c777</code></td>
+<td>Inferred: a user must be able to tell a wrong password from an outage. The tests of this commit check it</td>
+</tr>
+<tr>
+<td>12 Dec</td>
+<td>Lightweight mode and UI preview</td>
+<td><code>eabb626</code>, <code>dac9f6f</code></td>
+<td>Partly recorded: the plan measured 3,966 MiB for the full system and required that the light mode leaves out only monitoring</td>
+</tr>
+<tr>
+<td>12 Dec</td>
+<td>One SQL function for the score</td>
+<td><code>c7e2aaf</code></td>
+<td>Inferred: the simulator and the queue must not disagree. A test compares them</td>
+</tr>
+<tr>
+<td>17 Dec</td>
+<td>Larger photo limit, one decoder at a time</td>
+<td><code>422e669</code></td>
+<td>Recorded: photos from a 12-megapixel phone were refused</td>
+</tr>
+<tr>
+<td>17 Dec</td>
+<td>Charger position in the incident</td>
+<td><code>faf9b3d</code></td>
+<td>Recorded: an incident appeared where the reporter was</td>
+</tr>
+<tr>
+<td>17 Dec</td>
+<td>Longer Frontend timeout, smaller initial heap, requests checked before &quot;ready&quot;</td>
+<td><code>c3fb738</code></td>
+<td>Recorded: the first query on a cold service could exceed 4 s, and healthy containers did not mean that requests worked</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="where-to-find-it-in-the-code">Where to find it in the code</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Place</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which service receives a URL?</td>
+<td><span title="gateway/src/main/resources/application.properties">Gateway <code>application.properties</code></span></td>
+</tr>
+<tr>
+<td>What happens when a service does not answer?</td>
+<td><span title="shared/src/main/java/pt/urbanfix/shared/FeignUnavailableFallbacks.java"><code>FeignUnavailableFallbacks.java</code></span></td>
+</tr>
+<tr>
+<td>How is a token checked?</td>
+<td><span title="shared/src/main/java/pt/urbanfix/shared/ServiceSecurity.java"><code>ServiceSecurity.java</code></span> and <code>activeAccount</code> in <span title="identity/src/main/java/pt/urbanfix/identity/AccountService.java"><code>AccountService.java</code></span></td>
+</tr>
+<tr>
+<td>How is a report saved?</td>
+<td><span title="incidents/src/main/java/pt/urbanfix/incidents/ReportSubmission.java"><code>ReportSubmission.java</code></span></td>
+</tr>
+<tr>
+<td>When do two reports belong together?</td>
+<td><code>group</code> in <span title="incidents/src/main/java/pt/urbanfix/incidents/IncidentQuery.java"><code>IncidentQuery.java</code></span></td>
+</tr>
+<tr>
+<td>Who may make which status change?</td>
+<td><code>options</code> in <span title="incidents/src/main/java/pt/urbanfix/incidents/WorkflowService.java"><code>WorkflowService.java</code></span></td>
+</tr>
+<tr>
+<td>Who may see an incident?</td>
+<td><span title="incidents/src/main/java/pt/urbanfix/incidents/IncidentAccess.java"><code>IncidentAccess.java</code></span> and <code>list</code> in <code>IncidentQuery.java</code></td>
+</tr>
+<tr>
+<td>How is the score calculated?</td>
+<td><span title="incidents/src/main/resources/db/migration/V6__shared_priority_calculation.sql"><code>V6__shared_priority_calculation.sql</code></span></td>
+</tr>
+<tr>
+<td>How is an image checked?</td>
+<td><span title="photos/src/main/java/pt/urbanfix/photos/ImageValidation.java"><code>ImageValidation.java</code></span></td>
+</tr>
+<tr>
+<td>How many replicas run?</td>
+<td><code>replicas</code> in <span title="compose.yaml"><code>compose.yaml</code></span></td>
+</tr>
+</tbody>
+</table></div>
+</main>
+</body>
+</html>

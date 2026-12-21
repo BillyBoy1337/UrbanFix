@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix business logic</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-business-logic">UrbanFix business logic</h1>
+<p>A citizen reports a fault. UrbanFix decides whether it is a new problem or one already known, people check and repair it, and the queue shows what to handle first. This document describes those rules and the code that applies them.</p>
+<ul>
+<li><a href="#reports-and-incidents">Reports and incidents</a></li>
+<li><a href="#submitting-a-report">Submitting a report</a></li>
+<li><a href="#grouping">Grouping</a></li>
+<li><a href="#workflow">Workflow</a></li>
+<li><a href="#moderation-reputation-and-abuse">Moderation, reputation and abuse</a></li>
+<li><a href="#complaints-and-notifications">Complaints and notifications</a></li>
+<li><a href="#module-d-prioritization-and-analytics">Module D: prioritization and analytics</a></li>
+</ul>
+<h2 id="reports-and-incidents">Reports and incidents</h2>
+<p>A <strong>report</strong> is what one person sent: a fault type, comment, severity, position and one to three photos. An <strong>incident</strong> is the problem itself. Ten people can report the same broken connector, but the technical team should receive one job. So many reports can belong to one incident.</p>
+<p>A <strong>confirmation</strong> is lighter than a report. A citizen who sees an existing incident can confirm it once. Confirmations do not change the priority score, but the person is then notified about progress.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Report</th>
+<th>Incident</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Means</td>
+<td>What one person told us</td>
+<td>The problem itself</td>
+</tr>
+<tr>
+<td>Created by</td>
+<td>A citizen</td>
+<td>UrbanFix, from the first report</td>
+</tr>
+<tr>
+<td>Holds</td>
+<td>Comment, severity, photos, position of the person</td>
+<td>State, team, history, priority, position of the charger</td>
+</tr>
+<tr>
+<td>Decided by</td>
+<td>Moderator: accepted or rejected</td>
+<td>Moderator, operator and team, through the <a href="#workflow">workflow</a></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why two records.</strong> With only reports, the operator would receive the same job several times. With only incidents, the second person could not add a photo or a different severity, and a moderator could not reject one false statement without rejecting the problem.</p>
+<p>UrbanFix knows only what people report. A charger without an incident has no open report; nobody has measured that it works.</p>
+<h2 id="submitting-a-report">Submitting a report</h2>
+<p><a href="diagrams/D13-report-submission.svg"><img src="diagrams/D13-report-submission.svg" alt="Diagram D13-report-submission" /></a></p>
+<p><strong>Diagram D13. Report submission with photos.</strong> UML sequence diagram. The Gateway is omitted between the browser and Frontend. Sources: <span title="incidents/src/main/java/pt/urbanfix/incidents/ReportSubmission.java"><code>ReportSubmission.java</code></span>, <span title="photos/src/main/java/pt/urbanfix/photos/PhotoStore.java"><code>PhotoStore.java</code></span>. <a href="diagrams/D13-report-submission.svg">SVG</a></p>
+<p>Networks fail, and people press a button twice. The <strong>submission key</strong> protects against both. The form creates one key, and repeating the request with the same key returns the first result. An operation with this property is called <em>idempotent</em>: doing it twice has the same effect as doing it once. UrbanFix also stores a SHA-256 fingerprint of the content, so the same key with different content is refused with 409 instead of being ignored.</p>
+<p>The photo batch identifier is calculated from the citizen and the key. If the photos were saved but the report was not, the retry finds the same batch.</p>
+<h3 id="submission-step-by-step">Submission step by step</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Code</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>IncidentPages.reportForm</code> in Frontend</td>
+<td>Creates the form with a new random submission key</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>IncidentPages.report</code></td>
+<td>Checks fields, number of photos and 5 MB each, and adds the user's token</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>ServiceSecurity</code>, <code>ReportingController</code> in Incidents</td>
+<td>Identity confirms the token; the role must be <code>CITIZEN</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>ReportSubmission.submit</code></td>
+<td>Opens a transaction and locks the submission key</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Table <code>report</code></td>
+<td>Looks for the key. Found with the same fingerprint: return the first result. Different: 409</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>GET /api/assets/…</code> (two calls)</td>
+<td>Reads the active charger and the fault types of its category</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>PhotoStore.save</code> in Photos</td>
+<td>Checks and stores the images in its own transaction</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>IncidentQuery.acquire</code>, <code>group</code></td>
+<td>Locks operator, category and fault, then looks for a matching incident</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Tables <code>incident</code>, <code>report</code>, <code>report_photo</code></td>
+<td>Creates an incident if none matched, then saves the report</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>IncidentQuery.transition</code></td>
+<td>For a new incident: first history entry and notification</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Frontend</td>
+<td>Redirects to the incident page</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why this order.</strong> Cheap checks come before expensive ones: a wrong fault type is refused before any image is stored. Photos are saved before the group lock is taken, so a slow upload does not make other people with the same fault wait.</p>
+<p><strong>When something fails</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unknown or inactive charger, wrong fault type, unreadable photo</td>
+<td>400 with a message. Nothing is saved in Incidents</td>
+</tr>
+<tr>
+<td>Assets or Photos does not answer</td>
+<td>503. The transaction is rolled back, and the form is shown again with the same key</td>
+</tr>
+<tr>
+<td>Photos saved, then Incidents fails</td>
+<td>The images have no report. A retry uses them again, or the <a href="database-design.html#references-between-services">cleaning job</a> removes them</td>
+</tr>
+<tr>
+<td>Everything saved, but the answer is lost</td>
+<td>The user repeats the request and receives the first result</td>
+</tr>
+</tbody>
+</table></div>
+<p>The last case really happened: a test client stopped waiting after 20 seconds while the server finished after about 31, and the report was saved once. <em>Recorded reason:</em> an earlier rehearsal had the same problem, when a run &quot;timed out after the first report reached the database&quot;.</p>
+<p><strong>Alternatives.</strong> Disabling the button in the browser prevents a double click but not a lost answer. Searching for a similar recent report would sometimes refuse two honest ones. A key chosen by the client is the only one of the three that separates &quot;the same attempt&quot; from &quot;a new report&quot;.</p>
+<h2 id="grouping">Grouping</h2>
+<p><a href="diagrams/D19-grouping.svg"><img src="diagrams/D19-grouping.svg" alt="Diagram D19-grouping" /></a></p>
+<p><strong>Diagram D19. Grouping decision.</strong> Flowchart. The code checks all conditions in one SQL query; the diagram shows them one by one, for each existing incident. <em>Active</em> means NEW, VALIDATED, ASSIGNED or IN_PROGRESS. Source: <code>group</code> in <span title="incidents/src/main/java/pt/urbanfix/incidents/IncidentQuery.java"><code>IncidentQuery.java</code></span>. <a href="diagrams/D19-grouping.svg">SVG</a></p>
+<p>The radius and the time window are configuration values: <code>urbanfix.grouping.radius-metres</code> (25) and <code>urbanfix.grouping.window</code> (<code>PT24H</code>). <em>Recorded reason:</em> 25 metres is the example in the assignment, and the requirements table of the first release names both values as approved defaults, together with the rule &quot;same asset <strong>or</strong> nearby&quot;.</p>
+<p>If several incidents match, the one on the same charger wins, then the nearest, then the oldest.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Result</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same charger, same fault, two hours later</td>
+<td>Joins</td>
+<td>All conditions are true</td>
+</tr>
+<tr>
+<td>Same charger, &quot;wrong price&quot; instead of &quot;damaged socket&quot;</td>
+<td>New incident</td>
+<td>Different fault, probably a different repair</td>
+</tr>
+<tr>
+<td>Other charger 15 m away, same operator and fault</td>
+<td>Joins</td>
+<td>Inside the radius</td>
+</tr>
+<tr>
+<td>Other charger 15 m away, other operator</td>
+<td>New incident</td>
+<td>Another company repairs it</td>
+</tr>
+<tr>
+<td>Same charger, but the incident is already RESOLVED</td>
+<td>New incident</td>
+<td>The repair did not last, or it is a new fault</td>
+</tr>
+<tr>
+<td>Same charger, and the open incident is 30 hours old</td>
+<td>New incident</td>
+<td>Outside the time window</td>
+</tr>
+</tbody>
+</table></div>
+<p>The last line is a known weakness. The window starts when the incident is <em>created</em>, so a repair that takes longer than one day can receive a second incident for the same fault. A longer window would avoid this, but could join a new fault to an old one. Another rule would be to ignore the window on the same charger while the incident is open.</p>
+<p><strong>Why the operator is part of the rule.</strong> Two companies can have chargers side by side. Their faults must not be mixed, because each operator repairs only its own equipment.</p>
+<h3 id="two-reports-at-the-same-second">Two reports at the same second</h3>
+<p>Two people may report the same new fault at the same moment. Without a lock, this can happen:</p>
+<pre><code class="language-text">request A: look for an incident   → none
+request B: look for an incident   → none
+request A: create incident 1
+request B: create incident 2      → one fault, two incidents
+</code></pre>
+<p>This is a <em>race condition</em>: the result depends on timing. UrbanFix takes a PostgreSQL <strong>advisory lock</strong> on <em>operator + category + fault type</em> before searching. An advisory lock does not protect a row or a table. It protects a name that the application chooses. Request B waits until the transaction of A ends, and then finds incident 1.</p>
+<ul>
+<li><strong>Why not lock the incident row?</strong> Before the first report there is no row to lock.</li>
+<li><strong>Why not a unique constraint?</strong> A constraint can compare equal values, but not &quot;within 25 metres and 24 hours&quot;.</li>
+<li><strong>Why not a lock in Java?</strong> <code>synchronized</code> works inside one process. The database lock would also work with two copies of Incidents.</li>
+<li><strong>Why is the charger not part of the name?</strong> Two chargers within 25 metres may belong together, so their reports must wait for each other.</li>
+</ul>
+<p>The lock ends with the transaction, so it cannot be forgotten after an error. Its cost is small: reports with the same operator, category and fault are saved one after another, and others are not affected. The search also locks the incident it finds, so a team cannot resolve it in the same moment.</p>
+<p>The test <code>concurrentNearbyReportsGroupAndRetriesKeepTheOriginalReport</code> sends reports at the same time.</p>
+<h3 id="why-the-charger-position-is-used">Why the charger position is used</h3>
+<p>The distance is measured between chargers, not between the people reporting. Originally it used the reporter's position. That failed in practice: a report about a charger in Castelo Branco, sent from far away, appeared at the distant position, and it could not be grouped with other reports about nearby chargers. The reporter's position is still stored and staff can see how far away it was, but it no longer moves the incident.</p>
+<p>The cause was one field with two meanings: <em>where was the person?</em> and <em>where is the charger?</em> The correction stores both. <a href="database-design.html#two-positions-for-one-incident">Database design</a> describes the migration. <strong>Alternative:</strong> refuse reports from far away. That would also refuse an honest report sent later from home, so staff see the distance and decide. The test <code>radiusComparesChargerPositionsAndKeepsTheReportedPosition</code> uses fictional coordinates to check this.</p>
+<h3 id="repeated-reports-from-one-citizen">Repeated reports from one citizen</h3>
+<p>One citizen can send several reports about the same incident, and each one adds points to the priority. This is a deliberate trade-off. The assignment says the score depends on the number of reports, and a second report can contain useful new evidence. The risk is that someone sends many reports to move an incident up.</p>
+<p>UrbanFix makes this visible instead of blocking it. Staff see a &quot;Repeat report&quot; label, and a moderator can reject the extra reports. A rejected report gives no points and lowers the citizen's reputation. The moderator can also flag the citizen for the administrator. A stricter rule, such as counting each citizen once, would be a small change in the summary view.</p>
+<h2 id="workflow">Workflow</h2>
+<p><a href="diagrams/D18-incident-lifecycle.svg"><img src="diagrams/D18-incident-lifecycle.svg" alt="Diagram D18-incident-lifecycle" /></a></p>
+<p><strong>Diagram D18. Incident lifecycle.</strong> UML state machine diagram. Source: <code>options</code>, <code>change</code> and <code>moderate</code> in <span title="incidents/src/main/java/pt/urbanfix/incidents/WorkflowService.java"><code>WorkflowService.java</code></span>. <a href="diagrams/D18-incident-lifecycle.svg">SVG</a></p>
+<p>Each change follows the same steps:</p>
+<ol>
+<li>Lock the incident row, so two people cannot change it at the same time.</li>
+<li>Check that this person may handle this incident (403 if not).</li>
+<li>Check that this role may make this change from the current state (409 if not).</li>
+<li>Check the extra condition: an accepted report, an own active team, or a valid photo.</li>
+<li>Save the new state, a history entry with person, reason and time, and the notifications, all in one transaction.</li>
+</ol>
+<p>Frontend shows only the buttons that <code>options</code> allows, and the service checks the same list again. Hiding a button helps the user. It is not protection, because a request can be sent without the page.</p>
+<p>A reason is required for every change. The history is only ever added to; no code updates or deletes an entry.</p>
+<p><a href="diagrams/D14-validation-to-closure.svg"><img src="diagrams/D14-validation-to-closure.svg" alt="Diagram D14-validation-to-closure" /></a></p>
+<p><strong>Diagram D14. From validation to closure.</strong> UML sequence diagram. Notifications are rows that people read in their inbox; nothing is pushed or emailed. Gateway, Frontend and the token check are omitted. Source: <span title="incidents/src/main/java/pt/urbanfix/incidents/WorkflowService.java"><code>WorkflowService.java</code></span>. <a href="diagrams/D14-validation-to-closure.svg">SVG</a></p>
+<h3 id="workflow-step-by-step">Workflow step by step</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Page action</th>
+<th>Code in Incidents</th>
+<th>Other service</th>
+<th>Saved in one transaction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Moderator accepts a report</td>
+<td><code>POST /incidents/{id}/reports/{report}/decision</code></td>
+<td><code>moderate</code></td>
+<td>None</td>
+<td>Report status, decision with reason</td>
+</tr>
+<tr>
+<td>Moderator validates</td>
+<td><code>POST /incidents/{id}/state</code></td>
+<td><code>change</code>, needs one accepted report</td>
+<td>None</td>
+<td>State, history, notifications</td>
+</tr>
+<tr>
+<td>Operator assigns a team</td>
+<td>Same page, with a team</td>
+<td><code>change</code> → <code>assign</code></td>
+<td>Identity lists the operator's active teams, called with the operator's own token</td>
+<td>State, team, history, notifications</td>
+</tr>
+<tr>
+<td>Team starts</td>
+<td>Same</td>
+<td><code>change</code></td>
+<td>None</td>
+<td>State, history, notifications</td>
+</tr>
+<tr>
+<td>Team resolves</td>
+<td>Same, photo optional</td>
+<td><code>change</code> → <code>resolutionPhoto</code></td>
+<td>Photos, only if there is a photo</td>
+<td>State, time, photo identifier, history, notifications</td>
+</tr>
+<tr>
+<td>Operator closes</td>
+<td>Same</td>
+<td><code>change</code></td>
+<td>None</td>
+<td>State, history, notifications</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every row begins with the token check in Identity.</p>
+<p><strong>Why several roles.</strong> The person who confirms the fault, the person who gives the work and the team that does it are different. RESOLVED is the statement of the team, &quot;we repaired it&quot;. CLOSED is the statement of the operator, &quot;we checked it&quot;. Nobody confirms their own work.</p>
+<p><strong>Why a state machine in code.</strong> The allowed steps are one <code>switch</code> in <code>WorkflowService.options</code>. The same method decides which buttons appear and which requests are accepted, so both always agree. <em>Alternative:</em> a workflow engine lets an administrator change the steps without programming, which is unnecessary for seven fixed states.</p>
+<p><strong>Why the row is locked.</strong> If a team resolves an incident while a moderator rejects it, the second request waits. It then reads the new state and receives 409 instead of overwriting the first change.</p>
+<p><strong>What is missing.</strong> There is no step back. If the operator sees that a resolved fault still exists, the incident can only be closed or left as RESOLVED, and a new report creates a new incident. A team also cannot be changed after assignment. A <em>reopen</em> and a <em>reassign</em> action would need two more entries in <code>options</code>, and history entries as today.</p>
+<p>An administrator can also hide an incident. Hiding is not a state: the history remains, but citizens no longer see the incident and it leaves the queue and the statistics.</p>
+<h2 id="moderation-reputation-and-abuse">Moderation, reputation and abuse</h2>
+<ul>
+<li>A report starts as <code>PENDING</code>. A moderator accepts or rejects it with a reason. An accepted report can still be rejected later, but a rejected report cannot be accepted again.</li>
+<li>If every report of an active incident is rejected, the incident becomes <code>REJECTED</code> automatically.</li>
+<li>Reputation is <em>accepted reports minus rejected reports</em>. It is shown to the citizen and does not change the priority. A trust score that influences priority would be Module C, which I did not choose.</li>
+<li>A moderator can flag the author of a report, once per report. The administrator reviews the flag and can suspend the account. The moderator cannot suspend anyone.</li>
+</ul>
+<h2 id="complaints-and-notifications">Complaints and notifications</h2>
+<p><a href="diagrams/D15-complaint-and-notification.svg"><img src="diagrams/D15-complaint-and-notification.svg" alt="Diagram D15-complaint-and-notification" /></a></p>
+<p><strong>Diagram D15. Complaint and notification.</strong> UML sequence diagram. Source: <span title="incidents/src/main/java/pt/urbanfix/incidents/CommunityService.java"><code>CommunityService.java</code></span>. <a href="diagrams/D15-complaint-and-notification.svg">SVG</a></p>
+<p>Deciding a complaint does not change the incident by itself. If the moderator agrees with the citizen, the next step is a normal moderation action with its own history entry.</p>
+<p>Every status change notifies each reporter and confirmer once, even a person who sent several reports and also confirmed.</p>
+<h2 id="module-d-prioritization-and-analytics">Module D: prioritization and analytics</h2>
+<p>Module D answers a question the rest of the system creates: an operator with many open faults needs an order of work. It uses data that reporting and moderation already produce, and the result can be explained to the operator in four numbers. The assignment asks for one specialization module and leaves the choice open.</p>
+<h3 id="the-score">The score</h3>
+<pre><code class="language-text">priority = severity weight × highest severity   (LOW 1, MEDIUM 2, HIGH 3)
+         + report weight   × reports that are not rejected
+         + age weight      × complete 24-hour periods since creation
+         + zone weight
+</code></pre>
+<p>The defaults are 20, 2 and 1, with 0 for a zone that has no weight. An administrator can set each weight between 0 and 1000.</p>
+<p><a href="diagrams/D20-priority-score.svg"><img src="diagrams/D20-priority-score.svg" alt="Diagram D20-priority-score" /></a></p>
+<p><strong>Diagram D20. Priority calculation.</strong> Flowchart. The live queue and the preview use the same function, so they cannot disagree. Sources: <span title="incidents/src/main/resources/db/migration/V6__shared_priority_calculation.sql"><code>V6__shared_priority_calculation.sql</code></span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/AnalyticsService.java"><code>AnalyticsService.java</code></span>. <a href="diagrams/D20-priority-score.svg">SVG</a></p>
+<h3 id="worked-example">Worked example</h3>
+<p>Three citizens report a damaged socket in a zone with weight 5. Two choose MEDIUM and one chooses HIGH. No report has been reviewed yet, and the incident was created this morning.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Calculation</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Severity</td>
+<td>20 × 3 (the highest is HIGH)</td>
+<td style="text-align:right">60</td>
+</tr>
+<tr>
+<td>Reports</td>
+<td>2 × 3</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td>Age</td>
+<td>1 × 0 complete days</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Zone</td>
+<td>5</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td></td>
+<td style="text-align:right"><strong>71</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Two days later, the same incident has 73 points. If the moderator then rejects the HIGH report, the highest severity becomes MEDIUM and two reports remain: 20 × 2 + 2 × 2 + 2 + 5 = <strong>51</strong>.</p>
+<h3 id="age-can-overtake-severity">Age can overtake severity</h3>
+<p>Two incidents, default weights:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Severity</th>
+<th>Reports</th>
+<th>Age</th>
+<th>Zone</th>
+<th style="text-align:right">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A: one HIGH report today, zone 0</td>
+<td>60</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td style="text-align:right"><strong>62</strong></td>
+</tr>
+<tr>
+<td>B: four MEDIUM reports, 10 days old, zone 5</td>
+<td>40</td>
+<td>8</td>
+<td>10</td>
+<td>5</td>
+<td style="text-align:right"><strong>63</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>B is first by one point. This is intended: an older fault that many people noticed should not wait for ever behind new ones.</p>
+<h3 id="when-the-score-changes">When the score changes</h3>
+<p>The score is not stored. The view <code>incident_summary</code> calculates it each time somebody reads it, so nothing has to update it:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A new report joins the incident</td>
+<td>+2, and more if it has the highest severity so far</td>
+</tr>
+<tr>
+<td>A moderator rejects a report</td>
+<td>Its points disappear; the highest severity is found again among the others</td>
+</tr>
+<tr>
+<td>24 hours pass</td>
+<td>+1</td>
+</tr>
+<tr>
+<td>An administrator saves new weights or a zone weight</td>
+<td>All incidents change at once</td>
+</tr>
+<tr>
+<td>Somebody confirms the incident</td>
+<td>No change</td>
+</tr>
+<tr>
+<td>The incident is resolved, closed, rejected or hidden</td>
+<td>It leaves the queue</td>
+</tr>
+</tbody>
+</table></div>
+<p>The operator queue shows the new value on the next page load. Grafana follows <a href="architecture.html#observability">up to about 40 seconds later</a>.</p>
+<p><strong>Why not store it.</strong> A stored score would be wrong the next day because of the age part, and would need a job to repair it. Calculating it for a few hundred incidents is cheap. With very many incidents, reading the queue would become slower, and a stored value with a daily update could be better.</p>
+<p><strong>Why one SQL function.</strong> The queue, the metrics and the simulator all need the formula. If Java had a second copy for the simulator, a later change could make the preview show a ranking that the queue does not have.</p>
+<p><strong>Alternatives.</strong> Sorting only by severity is simpler, but ignores how many people are affected and lets small faults wait for ever. A learned model would need real repair data, which does not exist here, and could not tell the operator why one incident is first.</p>
+<h3 id="details-that-affect-the-result">Details that affect the result</h3>
+<ul>
+<li>Severity is the <strong>highest</strong>, not the average. One person who sees an exposed cable should not be outvoted by people who saw only a dark screen.</li>
+<li><strong>Pending reports count.</strong> Otherwise a dangerous fault would stay at the bottom of the queue until a moderator had time. The cost is that an unchecked report can raise the score for a while.</li>
+<li>Age counts full 24-hour periods since creation, not calendar days.</li>
+<li>Equal scores are ordered by creation time and then by identifier, so the order is always the same.</li>
+<li>Resolved, closed, rejected and hidden incidents are not in the queue.</li>
+<li>With the default weights, one severity level is worth ten reports or twenty days. The weights are my choice for the demonstration and have not been calibrated with real operators.</li>
+</ul>
+<h3 id="analytics">Analytics</h3>
+<ol>
+<li>The administrator opens <code>/admin/analytics</code>. <code>BrowserSecurity</code> requires the role <code>ADMIN</code>.</li>
+<li><code>AnalyticsPages.dashboard</code> checks the filter and calls <code>GET /api/incidents/analytics/dashboard</code> with the user's token.</li>
+<li>Incidents checks the role again, and <code>AnalyticsService.dashboard</code> runs its queries on the same filtered set of incidents.</li>
+<li><code>AnalyticsPages</code> asks Assets for the number of registered chargers. If Assets does not answer, the page shows &quot;Unavailable&quot; for this number and everything else as normal.</li>
+<li>Thymeleaf renders tables and bars. JavaScript adds the trend chart and the heat map from values that are already in the page.</li>
+</ol>
+<p>The administrator page filters by period (7 to 90 days), state, severity, zone and category. It shows totals, average time to resolve, daily activity, distribution charts, repeated faults and chargers, and a heat map. All figures on one page are read in a single repeatable-read transaction, so they describe the same moment. Without it, a report saved between two queries could make the total and the chart differ by one. Lists are limited to 12 incidents per page and 250 map points, so the page stays small.</p>
+<ul>
+<li>The line &quot;Unresolved from this period&quot; counts only incidents reported inside the selected period. It is not the complete backlog, and the page says so.</li>
+<li>Heat map points are rounded to three decimal places, about 100 metres.</li>
+<li>Rejected incidents are excluded from the heat map and from the repeated-fault lists, but still count in the state totals.</li>
+<li>Average resolution time is the time from creation to <code>RESOLVED</code>.</li>
+</ul>
+<p>The <a href="user-guide.html#administrator">user guide</a> shows these pages.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix REST API reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-rest-api-reference">UrbanFix REST API reference</h1>
+<p>Swagger UI shows every field and lets you try requests. This document gives the overview that Swagger does not: who may call each endpoint, how errors look, and a complete example. Swagger addresses are in the <a href="deployment.html#addresses">deployment guide</a>.</p>
+<ul>
+<li><a href="#conventions">Conventions</a></li>
+<li><a href="#accounts-identity">Accounts: Identity</a></li>
+<li><a href="#chargers-assets">Chargers: Assets</a></li>
+<li><a href="#incidents">Incidents</a></li>
+<li><a href="#internal-endpoints">Internal endpoints</a></li>
+<li><a href="#example-report-a-fault">Example: report a fault</a></li>
+<li><a href="#postman-collection">Postman collection</a></li>
+</ul>
+<h2 id="conventions">Conventions</h2>
+<ul>
+<li>The base address is <code>http://127.0.0.1:8080</code>. The Gateway routes by path.</li>
+<li>Requests and responses use JSON. Photos are sent as Base64 strings inside the JSON body.</li>
+<li>Protected endpoints need <code>Authorization: Bearer &lt;token&gt;</code>. A token lasts 30 minutes.</li>
+<li>Lists of chargers, incidents, accounts, complaints, abuse flags and notifications accept <code>page</code> (from 0) and <code>size</code> (1 to 100) and return <code>items</code>, <code>page</code>, <code>size</code> and <code>total</code>. Short lists, such as teams, categories, fault types and zone weights, are plain arrays.</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning in UrbanFix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200, 201, 204</td>
+<td>Success; 201 for a created resource, 204 without a body</td>
+</tr>
+<tr>
+<td>400</td>
+<td>A value is missing or not valid</td>
+</tr>
+<tr>
+<td>401</td>
+<td>No token, or the token is invalid, expired or revoked</td>
+</tr>
+<tr>
+<td>403</td>
+<td>The role or the owner is not allowed</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Not found, or the user may not know that it exists</td>
+</tr>
+<tr>
+<td>409</td>
+<td>Conflict with the current state, or a reused key with different content</td>
+</tr>
+<tr>
+<td>413</td>
+<td>Request or photo too large</td>
+</tr>
+<tr>
+<td>503</td>
+<td>A needed service is unavailable. Try again later</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="accounts-identity">Accounts: Identity</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Who</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/auth/register</code></td>
+<td>Public</td>
+<td>Create a citizen account</td>
+</tr>
+<tr>
+<td><code>POST /api/auth/login</code></td>
+<td>Public</td>
+<td>Get a token and profile</td>
+</tr>
+<tr>
+<td><code>GET /api/account</code></td>
+<td>Signed in</td>
+<td>Own profile</td>
+</tr>
+<tr>
+<td><code>PUT /api/account</code></td>
+<td>Signed in</td>
+<td>Change name, email, phone, preferences</td>
+</tr>
+<tr>
+<td><code>PUT /api/account/theme</code></td>
+<td>Signed in</td>
+<td>Change only the appearance</td>
+</tr>
+<tr>
+<td><code>PUT /api/account/password</code></td>
+<td>Signed in</td>
+<td>Change password; old tokens stop working</td>
+</tr>
+<tr>
+<td><code>GET /api/teams</code></td>
+<td>Operator</td>
+<td>Own active technical teams</td>
+</tr>
+<tr>
+<td><code>GET /api/admin/accounts</code></td>
+<td>Admin</td>
+<td>Search accounts by text, role and status</td>
+</tr>
+<tr>
+<td><code>GET /api/admin/accounts/operators</code></td>
+<td>Admin</td>
+<td>Operators that can own a team</td>
+</tr>
+<tr>
+<td><code>PUT /api/admin/accounts/{id}</code></td>
+<td>Admin</td>
+<td>Change role, operator and status</td>
+</tr>
+<tr>
+<td><code>PUT /api/admin/accounts/{id}/suspension</code></td>
+<td>Admin</td>
+<td>Suspend or reactivate</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="chargers-assets">Chargers: Assets</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Who</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/assets</code></td>
+<td>Public</td>
+<td>Active chargers by <code>zone</code>, position and <code>radius</code>, <code>query</code>, <code>connector</code>, <code>minPower</code>, <code>maxPrice</code></td>
+</tr>
+<tr>
+<td><code>GET /api/assets/{id}</code></td>
+<td>Public</td>
+<td>One active charger</td>
+</tr>
+<tr>
+<td><code>GET /api/assets/catalog/categories</code></td>
+<td>Public</td>
+<td>Categories</td>
+</tr>
+<tr>
+<td><code>GET /api/assets/catalog/categories/{category}/faults</code></td>
+<td>Public</td>
+<td>Fault types of a category</td>
+</tr>
+<tr>
+<td><code>GET /api/assets/owned</code></td>
+<td>Operator</td>
+<td>Own chargers, also inactive ones</td>
+</tr>
+<tr>
+<td><code>POST /api/assets</code></td>
+<td>Operator</td>
+<td>Register a charger</td>
+</tr>
+<tr>
+<td><code>PUT /api/assets/{id}</code></td>
+<td>Operator who owns it</td>
+<td>Edit or deactivate</td>
+</tr>
+<tr>
+<td><code>GET /api/assets/registered-count</code></td>
+<td>Admin</td>
+<td>Number of registered chargers</td>
+</tr>
+<tr>
+<td><code>PUT /api/assets/catalog/categories/{code}</code></td>
+<td>Admin</td>
+<td>Create or rename a category</td>
+</tr>
+<tr>
+<td><code>PUT /api/assets/catalog/categories/{category}/faults/{code}</code></td>
+<td>Admin</td>
+<td>Create or rename a fault type</td>
+</tr>
+</tbody>
+</table></div>
+<p>The radius is between 100 and 10,000 metres.</p>
+<h2 id="incidents">Incidents</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Who</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/incidents/reports</code></td>
+<td>Citizen</td>
+<td>Report a fault with 1 to 3 photos</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents</code></td>
+<td>Signed in</td>
+<td>List incidents visible to this user, with filters; <code>priority=true</code> orders the active queue</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/{id}</code></td>
+<td>Allowed viewers</td>
+<td>Details, reports, history, allowed next states</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/network-faults</code></td>
+<td>Signed in</td>
+<td>Fault marker for 1 to 24 chargers</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/media/{id}</code></td>
+<td>Allowed viewers</td>
+<td>Photo, or thumbnail with <code>thumbnail=true</code></td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/{id}/confirm</code></td>
+<td>Citizen</td>
+<td>Confirm an active incident</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/{id}/state</code></td>
+<td>Moderator, operator, team</td>
+<td>Change the state</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/{id}/reports/{report}/decision</code></td>
+<td>Moderator</td>
+<td>Accept or reject a report</td>
+</tr>
+<tr>
+<td><code>POST /api/incidents/{id}/reports/{report}/abuse-flags</code></td>
+<td>Moderator</td>
+<td>Flag the author</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/abuse-flags</code></td>
+<td>Admin</td>
+<td>List flags</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/abuse-flags/{id}/review</code></td>
+<td>Admin</td>
+<td>Mark a flag as reviewed</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/{id}/visibility</code></td>
+<td>Admin</td>
+<td>Hide or show an incident</td>
+</tr>
+<tr>
+<td><code>POST /api/incidents/{id}/complaints</code></td>
+<td>Citizen</td>
+<td>Send a complaint</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/complaints</code></td>
+<td>Moderator, admin</td>
+<td>List complaints</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/complaints/{id}</code></td>
+<td>Moderator</td>
+<td>Uphold or dismiss</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/notifications</code></td>
+<td>Signed in</td>
+<td>Own inbox</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/notifications/{id}</code></td>
+<td>Signed in</td>
+<td>Mark one as read</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/notifications/read-all</code></td>
+<td>Signed in</td>
+<td>Mark all as read</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/reputation</code></td>
+<td>Signed in</td>
+<td>Own accepted and rejected reports</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/analytics</code></td>
+<td>Admin</td>
+<td>General statistics</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/analytics/dashboard</code></td>
+<td>Admin</td>
+<td>Filtered statistics, 7 to 90 days</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/priority</code></td>
+<td>Admin</td>
+<td>Current weights</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/priority</code></td>
+<td>Admin</td>
+<td>Save weights</td>
+</tr>
+<tr>
+<td><code>GET /api/incidents/priority/zones</code></td>
+<td>Admin</td>
+<td>Zone weights</td>
+</tr>
+<tr>
+<td><code>PUT /api/incidents/priority/zones</code></td>
+<td>Admin</td>
+<td>Save one zone weight</td>
+</tr>
+<tr>
+<td><code>POST /api/incidents/priority/preview</code></td>
+<td>Admin</td>
+<td>Compare rankings without saving</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="internal-endpoints">Internal endpoints</h2>
+<p>These are called between services and have no Gateway route:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Called by</th>
+<th>Protection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /internal/identity/session</code></td>
+<td>Frontend, Assets, Incidents</td>
+<td>The user's bearer token</td>
+</tr>
+<tr>
+<td><code>POST /internal/photos/batches</code></td>
+<td>Incidents</td>
+<td>Internal secret header</td>
+</tr>
+<tr>
+<td><code>GET /internal/photos/{id}</code></td>
+<td>Incidents</td>
+<td>Internal secret header</td>
+</tr>
+<tr>
+<td><code>GET /internal/incidents/photo-batches/{id}</code></td>
+<td>Photos</td>
+<td>Internal secret header</td>
+</tr>
+</tbody>
+</table></div>
+<p>For demonstrations, Identity, Incidents and Photos also have ports on this computer, so Swagger can open there. The protections above still apply.</p>
+<h2 id="example-report-a-fault">Example: report a fault</h2>
+<p>Sign in and keep the token. Replace the placeholder with the demo password from your <code>.env</code>:</p>
+<pre><code class="language-sh">curl -s http://127.0.0.1:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{&quot;email&quot;:&quot;citizen@urbanfix.test&quot;,&quot;password&quot;:&quot;&lt;demo password&gt;&quot;}'
+</code></pre>
+<p>The response contains <code>accessToken</code>, <code>expiresInSeconds</code> (1800) and <code>profile</code>. The body of the report is:</p>
+<pre><code class="language-json">{
+  &quot;key&quot;: &quot;6f9c2c0e-5a39-4a58-9d4a-0c3c5c5b7a11&quot;,
+  &quot;report&quot;: {
+    &quot;assetId&quot;: &quot;20000000-0000-4000-8000-000000000001&quot;,
+    &quot;faultCode&quot;: &quot;DAMAGED_SOCKET&quot;,
+    &quot;comment&quot;: &quot;The cover is broken and the connector does not lock.&quot;,
+    &quot;severity&quot;: &quot;HIGH&quot;,
+    &quot;latitude&quot;: 39.82301,
+    &quot;longitude&quot;: -7.49143
+  },
+  &quot;photos&quot;: [&quot;&lt;Base64 of a JPEG or PNG file&gt;&quot;]
+}
+</code></pre>
+<p>Send it to <code>POST /api/incidents/reports</code>. The position in this example is the position of the demonstration charger. The answer is 201:</p>
+<pre><code class="language-json">{ &quot;reportId&quot;: &quot;…&quot;, &quot;incidentId&quot;: &quot;…&quot; }
+</code></pre>
+<p>Send exactly the same body again and you receive the same two identifiers. Change the comment but keep the key and you receive 409.</p>
+<p>Assigning a team is a state change with one extra field:</p>
+<pre><code class="language-json">{ &quot;nextState&quot;: &quot;ASSIGNED&quot;, &quot;teamId&quot;: &quot;&lt;team identifier from /api/teams&gt;&quot;, &quot;reason&quot;: &quot;Team available this afternoon.&quot; }
+</code></pre>
+<h2 id="postman-collection">Postman collection</h2>
+<p>Import both files from <span title="postman"><code>postman/</code></span>, select <strong>UrbanFix Local</strong>, enter the demo password in <code>demoPassword</code>, and run the folders in order on a demonstration database. The collection has 41 requests and 58 assertions: sign-in for six accounts, catalogue and permissions, one complete report from creation to closure, and the search and priority preview. It can also run from the command line; see <a href="deployment.html#verification-scripts">verification scripts</a>.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix technology stack</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-technology-stack">UrbanFix technology stack</h1>
+<p>For each technology this document says which problem it solves here, how it works inside UrbanFix, which alternatives exist, and what it costs. How the technologies work together in one request is explained in the <a href="architecture.html#how-the-parts-work-together">architecture document</a>. Reasons marked <em>recorded</em> come from project records; the others are a <a href="architecture.html#where-the-reasons-come-from">justification of the present design</a>. Versions come from <span title="pom.xml"><code>pom.xml</code></span>, <span title="compose.yaml"><code>compose.yaml</code></span> and the module files.</p>
+<ul>
+<li><a href="#overview">Overview</a></li>
+<li><a href="#platform-and-build">Platform and build</a></li>
+<li><a href="#distributed-services">Distributed services</a></li>
+<li><a href="#security">Security</a></li>
+<li><a href="#data">Data</a></li>
+<li><a href="#web-interface">Web interface</a></li>
+<li><a href="#operation-and-monitoring">Operation and monitoring</a></li>
+<li><a href="#testing">Testing</a></li>
+<li><a href="#technologies-i-did-not-use">Technologies I did not use</a></li>
+</ul>
+<h2 id="overview">Overview</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Technology</th>
+<th>Version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language</td>
+<td>Java</td>
+<td>21</td>
+</tr>
+<tr>
+<td>Framework</td>
+<td>Spring Boot</td>
+<td>4.1.2</td>
+</tr>
+<tr>
+<td>Distributed services</td>
+<td>Spring Cloud (Gateway, Eureka, OpenFeign, LoadBalancer, Circuit Breaker)</td>
+<td>2025.1.4</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Spring Security</td>
+<td>7.1.2, managed by Spring Boot</td>
+</tr>
+<tr>
+<td>API documentation</td>
+<td>springdoc-openapi</td>
+<td>3.2.0</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Maven Wrapper</td>
+<td>3.9.16</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>PostgreSQL</td>
+<td>17</td>
+</tr>
+<tr>
+<td>Migrations</td>
+<td>Flyway</td>
+<td>Managed by Spring Boot</td>
+</tr>
+<tr>
+<td>Pages</td>
+<td>Thymeleaf, Bootstrap, Leaflet</td>
+<td>Bootstrap 5.3.8, Leaflet 1.9.4</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>Prometheus, Grafana, Zipkin</td>
+<td>3.5.0, 12.3.1, 3.6.1</td>
+</tr>
+<tr>
+<td>Containers</td>
+<td>Docker, Docker Compose</td>
+<td>Compose v2</td>
+</tr>
+<tr>
+<td>API tests</td>
+<td>Postman collection, Newman</td>
+<td>Newman 6.2.3</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="platform-and-build">Platform and build</h2>
+<h3 id="java-21">Java 21</h3>
+<ul>
+<li><strong>Why.</strong> <em>Recorded reason:</em> the first project milestone was a test that Java 21, Spring Boot 4, Spring Security and springdoc start together (<span title="platform-checks/src/test/java/pt/urbanfix/platform/PlatformCompatibilityTest.java"><code>PlatformCompatibilityTest</code></span>). Version 21 is a long-term support release, and the build refuses any other major version.</li>
+<li><strong>Where.</strong> All services. Records describe the data sent between services, and <code>switch</code> expressions describe the workflow rules. <code>PlatformMonitor</code> uses virtual threads to check all services at the same time.</li>
+<li><strong>Alternatives.</strong> Kotlin runs on the same platform with shorter code. Node.js or Go need less memory for each process, but have no direct equivalent of Spring Cloud.</li>
+<li><strong>Trade-off.</strong> Every service is its own JVM, which needs memory even when idle. This is the main reason for the lightweight mode.</li>
+</ul>
+<h3 id="spring-boot">Spring Boot</h3>
+<ul>
+<li><strong>Problem.</strong> Each service needs a web server, configuration, JSON, health checks and database access.</li>
+<li><strong>Where.</strong> Every module with an <code>Application</code> class. Values are in <code>application.properties</code> and can be changed by environment variables.</li>
+<li><strong>How it works.</strong> A starter on the classpath is enough to configure a feature. For example, the JPA starter and a <code>spring.datasource.url</code> create the connection pool, the repositories and a database health check. That health check is part of readiness, so a service without its database is not reported as ready.</li>
+<li><strong>Benefit.</strong> Seven services share the same structure, so understanding one helps with the next. Boot also selects library versions that work together.</li>
+<li><strong>Alternatives.</strong> Quarkus or Micronaut start faster and use less memory. Spring Boot is the framework of the course and the one with Eureka, Gateway and OpenFeign integration.</li>
+<li><strong>Trade-off.</strong> Auto-configuration hides what happens. When something fails, I need to know which starter created it.</li>
+</ul>
+<h3 id="maven-multi-module-build">Maven multi-module build</h3>
+<ul>
+<li><strong>Problem.</strong> Seven applications must use the same versions, and the records they exchange must match.</li>
+<li><strong>Where.</strong> The root <span title="pom.xml"><code>pom.xml</code></span> lists the modules. <code>shared</code> contains the common code and <code>platform-checks</code> contains the compatibility test. An enforcer rule stops the build on a wrong Java or Maven version. <code>./mvnw -pl frontend -am package</code> builds one service and only the modules it needs, which the frontend rebuild script and the Dockerfile use.</li>
+<li><strong>Why <code>shared</code> is a library.</strong> If a field is renamed, the build fails in every service that uses it, instead of the JSON failing at run time.</li>
+<li><strong>Trade-off.</strong> A change in <code>shared</code> means rebuilding every service that uses it. Services are therefore independent when they run, but not when they are released. Independent teams would version the contracts, or generate clients from OpenAPI.</li>
+</ul>
+<h2 id="distributed-services">Distributed services</h2>
+<h3 id="eureka">Eureka</h3>
+<ul>
+<li><strong>What.</strong> A registry of running services.</li>
+<li><strong>Problem.</strong> Container addresses change, and Assets has two.</li>
+<li><strong>Where.</strong> The <code>discovery</code> module is the server. Gateway and the five other services are clients.</li>
+<li><strong>How it works.</strong> Each instance registers with a name and an address, and renews the registration. Clients copy the complete list and choose by themselves. The <a href="architecture.html#how-a-service-finds-another-one">discovery section</a> has the steps and the alternatives.</li>
+<li><strong>Configuration.</strong> Renewal every 5 s, lease 15 s, self-preservation off.</li>
+<li><strong>Trade-off.</strong> Information is a few seconds old, so a stopped replica can still receive requests for a short time. Self-preservation protects large systems during network problems; I turned it off because it would keep the stopped replica in a two-instance demonstration.</li>
+</ul>
+<h3 id="spring-cloud-gateway">Spring Cloud Gateway</h3>
+<ul>
+<li><strong>Problem.</strong> Browser and API clients should know one address, not seven.</li>
+<li><strong>Where.</strong> The <code>gateway</code> module contains almost only configuration: five routes and a 22 MB request limit for incidents.</li>
+<li><strong>Trade-off.</strong> It is another network step and a single point of failure. It has no retry in this version. Its routing rules and alternatives are in <a href="architecture.html#what-the-gateway-does-and-does-not-do">what the Gateway does and does not do</a>.</li>
+</ul>
+<h3 id="openfeign-and-spring-cloud-loadbalancer">OpenFeign and Spring Cloud LoadBalancer</h3>
+<ul>
+<li><strong>Problem.</strong> Writing HTTP calls by hand repeats the same code.</li>
+<li><strong>Where.</strong> Interfaces such as <span title="incidents/src/main/java/pt/urbanfix/incidents/ReportingClients.java"><code>ReportingClients</code></span>. Feign sends the request, LoadBalancer chooses the instance.</li>
+<li><strong>How it works.</strong> Spring creates an object for the interface at start-up. Method annotations describe the URL, and the return type describes the JSON. A fallback factory for each client decides what happens after a failure.</li>
+<li><strong>Benefit.</strong> A remote call is one Java method with a clear contract.</li>
+<li><strong>Alternatives.</strong> <code>RestClient</code> is used where Feign does not fit: the administrator page checks every <em>single instance</em> by address, and a load balancer would hide exactly that. gRPC is faster and has stricter contracts, but cannot be read in a browser or in Postman.</li>
+<li><strong>Trade-off.</strong> It looks like a local call but can be slow or fail. This is why every client has timeouts and a fallback.</li>
+</ul>
+<h3 id="resilience4j">Resilience4j</h3>
+<ul>
+<li><strong>What.</strong> Circuit breaker and time limiter.</li>
+<li><strong>Problem.</strong> If Identity is down, waiting for it on every request would block the other services as well.</li>
+<li><strong>Where.</strong> Around Feign calls, together with <code>FeignUnavailableFallbacks</code>.</li>
+<li><strong>How it works.</strong> A breaker is closed (calls pass), open (calls fail at once) or half-open (a few test calls). The numbers and the reason for having no retry are in <a href="architecture.html#resilience">resilience</a>.</li>
+<li><strong>Alternatives.</strong> Timeouts alone are simpler, but every request then waits for the complete timeout while a service is down. A service mesh does the same outside the code and needs Kubernetes or a similar platform.</li>
+<li><strong>Trade-off.</strong> Wrong limits cause errors in a healthy but slow system. <em>Recorded:</em> the Frontend read timeout was raised from 4 to 12 seconds, because the first query on a cold Assets replica could take longer.</li>
+</ul>
+<h2 id="security">Security</h2>
+<h3 id="spring-security">Spring Security</h3>
+<ul>
+<li><strong>Where.</strong> Form login and CSRF protection in Frontend; bearer tokens in the REST services.</li>
+<li><strong>How it works.</strong> Every request passes a chain of filters before it reaches a controller. Frontend, Identity and Photos each define their own chain; Assets and Incidents share the one in <code>ServiceSecurity</code>.</li>
+<li><strong>Trade-off.</strong> MVC and REST need two different configurations: one uses a session, the other is stateless. The <a href="security.html#why-the-browser-and-the-api-are-protected-differently">security document</a> explains why.</li>
+</ul>
+<h3 id="jwt-and-bcrypt">JWT and BCrypt</h3>
+<ul>
+<li>
+<p><strong>What.</strong> A JWT is a signed text that identifies the account. BCrypt is a slow hash for passwords.</p>
+</li>
+<li>
+<p><strong>Where.</strong> Only Identity creates and checks tokens and passwords.</p>
+</li>
+<li>
+<p><strong>Trade-off.</strong> Because the other services ask Identity each time, I lose the usual advantage of a JWT, which is checking it without a call. I gain immediate suspension. BCrypt with strength 12 also uses noticeable CPU time at each login, which is intended.</p>
+</li>
+<li>
+<p><strong>Alternative.</strong> A random session token without content would work in the same way, because Identity is asked anyway. JWT adds a signature and an expiry that Identity can check before it reads the database. A separate identity product such as Keycloak would add password recovery and a login standard, but also another large container.</p>
+</li>
+</ul>
+<p>The comparison of both ways to check a token is in the <a href="security.html#why-services-ask-identity">security document</a>.</p>
+<h2 id="data">Data</h2>
+<h3 id="postgresql">PostgreSQL</h3>
+<ul>
+<li><strong>Problem.</strong> Incidents, reports and history are related data that must change together.</li>
+<li><strong>Where.</strong> One server with a database for each of four services.</li>
+<li><strong>What I use beyond tables.</strong> Advisory locks for grouping, views and an SQL function for the score, <code>bytea</code> for images.</li>
+<li><strong>How it is used.</strong> Rules that must hold when two requests arrive together are constraints or locks in the database, because only the database sees both requests. The <a href="database-design.html#incidents">list of constraints</a> and the <a href="business-logic.html#two-reports-at-the-same-second">lock</a> are explained separately.</li>
+<li><strong>Alternatives.</strong> MySQL has similar transactions, and its named locks must be released by the application, while PostgreSQL can release them with the transaction. A document database fits data that is read as one block; here one incident is counted, filtered and ranked by many fields.</li>
+<li><strong>Trade-off.</strong> These features tie the project to PostgreSQL, and the tests need a real PostgreSQL.</li>
+</ul>
+<h3 id="flyway">Flyway</h3>
+<ul>
+<li><strong>Problem.</strong> Every database must reach the same schema, including databases with existing data.</li>
+<li><strong>Where.</strong> <code>db/migration</code> in each stateful service. Migrations run when the service starts.</li>
+<li><strong>How it works.</strong> Flyway keeps a table with the number and checksum of each applied script, and runs only newer ones in order. Hibernate then compares its entities with the result and stops the service if they differ.</li>
+<li><strong>Alternatives.</strong> Hibernate can change tables by itself (<code>ddl-auto=update</code>), but it cannot move existing values or create the views and functions used here. Liquibase offers the same as Flyway with another file format.</li>
+<li><strong>Trade-off.</strong> A migration that was applied must never be edited; a correction needs a new version.</li>
+</ul>
+<h3 id="spring-data-jpa-and-jdbcclient">Spring Data JPA and JdbcClient</h3>
+<ul>
+<li><strong>Where.</strong> JPA for entities such as <code>Incident</code> and <code>Account</code>; JdbcClient for grouping, search and statistics.</li>
+<li><strong>Why both.</strong> Saving an incident is easy to read with JPA. Grouping, ranking and statistics are questions about many rows, and SQL says them directly.</li>
+<li><strong>Trade-off.</strong> Two styles in one service. Changes made with JPA must be flushed before SQL reads them, which is why some code calls <code>saveAndFlush</code>.</li>
+</ul>
+<h2 id="web-interface">Web interface</h2>
+<h3 id="spring-mvc-and-thymeleaf">Spring MVC and Thymeleaf</h3>
+<ul>
+<li><strong>Problem.</strong> The assignment asks for MVC controllers and Thymeleaf templates.</li>
+<li><strong>Where.</strong> <code>*Pages.java</code> controllers and the <span title="frontend/src/main/resources/templates">templates</span>.</li>
+<li><strong>How it works.</strong> The controller calls other services, puts records in a model, and the template produces finished HTML on the server.</li>
+<li><strong>Benefit.</strong> Pages work as normal HTML forms, and Thymeleaf escapes text written by users. The token stays on the server.</li>
+</ul>
+<p><strong>Compared with a separate frontend framework</strong> such as React or Angular:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Thymeleaf in Frontend</th>
+<th>Separate single-page application</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Token</td>
+<td>In the server session</td>
+<td>In the browser, where scripts could read it, or behind an extra backend</td>
+</tr>
+<tr>
+<td>First page</td>
+<td>Complete HTML</td>
+<td>Empty page until JavaScript has loaded data</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Maven only</td>
+<td>A second toolchain and project</td>
+</tr>
+<tr>
+<td>Validation messages, CSRF</td>
+<td>Built into Spring MVC</td>
+<td>Must be written for the API</td>
+</tr>
+<tr>
+<td>Live updates and rich interaction</td>
+<td>Page reload</td>
+<td>Better</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>Recorded reason:</em> the assignment asks for MVC controllers with Thymeleaf, and the enhancement plan decided to reuse Thymeleaf, Bootstrap and Leaflet &quot;rather than adding a frontend framework&quot;.</p>
+<ul>
+<li><strong>Trade-off.</strong> Most actions reload the page, a list does not refresh by itself, and Frontend must keep sessions, so it cannot be replicated yet.</li>
+</ul>
+<h3 id="bootstrap">Bootstrap</h3>
+<ul>
+<li><strong>Where.</strong> Form controls and base styles. Colours, dark theme and layout are in <span title="frontend/src/main/resources/static/css">my own CSS files</span>. It is served by the application, not from a CDN.</li>
+</ul>
+<h3 id="leaflet-and-openstreetmap">Leaflet and OpenStreetMap</h3>
+<ul>
+<li><strong>Problem.</strong> Show chargers and incidents on a map without an API key.</li>
+<li><strong>Where.</strong> <span title="frontend/src/main/resources/static/js/map.js"><code>map.js</code></span>. Markers use data from UrbanFix, and only the background tiles come from OpenStreetMap.</li>
+<li><strong>How it works.</strong> The server renders the result list first. The script reads positions from that list and adds markers, so the map can never show something that the list does not have. Nearby results are joined into one marker. If one point is far from the others, the map keeps the main group in view and offers a button to show all.</li>
+<li><strong>Alternatives.</strong> Google Maps needs a key and an account. MapLibre draws vector maps with more options and a larger script.</li>
+<li><strong>Trade-off.</strong> Tiles need an internet connection. The list next to the map always works. A public service with many users would need its own tile provider, because the OpenStreetMap servers have a usage policy.</li>
+</ul>
+<p>JavaScript is limited to three small files for the map, the analytics chart, and form behaviour. No JavaScript framework or chart library is used.</p>
+<h2 id="operation-and-monitoring">Operation and monitoring</h2>
+<h3 id="docker-and-docker-compose">Docker and Docker Compose</h3>
+<ul>
+<li><strong>Problem.</strong> Twelve programs must start with the right configuration on another computer.</li>
+<li><strong>Where.</strong> <span title="Dockerfile"><code>Dockerfile</code></span> and <span title="compose.yaml"><code>compose.yaml</code></span>.</li>
+<li><strong>How it works.</strong> The Dockerfile has two stages. The first has a JDK and runs Maven for one module, with a cache for downloaded libraries. The second has only a Java runtime and the result, and runs as a user without administrator rights. Compose then creates a private network, waits for health checks and starts dependent services later.</li>
+</ul>
+<p><strong>Why Compose and not Kubernetes.</strong> <em>Recorded reason:</em> the assignment accepts both, and the README of the first release says that UrbanFix uses Compose.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Docker Compose</th>
+<th>Kubernetes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runs on</td>
+<td>One computer</td>
+<td>Many computers</td>
+</tr>
+<tr>
+<td>Extra memory</td>
+<td>None beyond Docker</td>
+<td>A control plane, on a laptop that is already near its limit</td>
+</tr>
+<tr>
+<td>Replicas</td>
+<td>A fixed number in a file</td>
+<td>Can change with load</td>
+</tr>
+<tr>
+<td>A container or machine fails</td>
+<td>It stays stopped in this configuration</td>
+<td>Started again, also on another machine</td>
+</tr>
+<tr>
+<td>Service discovery</td>
+<td>Eureka, as the assignment asks</td>
+<td>Built in, so Eureka would be unnecessary</td>
+</tr>
+<tr>
+<td>Files to explain</td>
+<td>One</td>
+<td>Several for each service</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Trade-off.</strong> The project does not show automatic scaling or recovery from a lost machine. The images and the configuration by environment variables could be reused in Kubernetes.</li>
+</ul>
+<h3 id="actuator-micrometer-and-prometheus">Actuator, Micrometer and Prometheus</h3>
+<ul>
+<li><strong>Where.</strong> Every service publishes <code>/actuator/health</code> and <code>/actuator/prometheus</code>. Incidents adds four business metrics.</li>
+<li><strong>Alternatives.</strong> A commercial monitoring service needs an account and sends data outside. Push-based systems need each service to know the monitoring address. <a href="architecture.html#observability">Observability</a> explains why metrics are pulled and traces are pushed.</li>
+<li><strong>Trade-off.</strong> One metric has the incident identifier as a label. It is limited to 100 incidents, because each label value creates a new time series.</li>
+</ul>
+<h3 id="grafana">Grafana</h3>
+<ul>
+<li><strong>Where.</strong> Two dashboards stored as files in <span title="deploy/observability"><code>deploy/observability</code></span>, so a new installation has them at once. The business dashboard shows Module D without giving Grafana access to the database: Incidents publishes the values as metrics.</li>
+</ul>
+<h3 id="zipkin-and-micrometer-tracing">Zipkin and Micrometer Tracing</h3>
+<ul>
+<li><strong>Problem.</strong> One report passes through five services. A trace shows which step was slow.</li>
+<li><strong>Alternatives.</strong> Jaeger and Grafana Tempo do the same. Zipkin is one container and is supported by the Spring starter.</li>
+<li><strong>Trade-off.</strong> Every request is traced in full mode, which is acceptable for a demonstration and too much for heavy traffic. Traces are kept in memory.</li>
+</ul>
+<h3 id="springdoc-and-swagger-ui">springdoc and Swagger UI</h3>
+<ul>
+<li><strong>Where.</strong> Identity, Assets, Incidents and Photos create their API documentation from the code.</li>
+<li><strong>Why.</strong> The page cannot describe a field that does not exist. It does not explain rules, such as who may call an endpoint, so the <a href="api-reference.html">API reference</a> adds them.</li>
+</ul>
+<h2 id="testing">Testing</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JUnit and AssertJ</td>
+<td>Java tests</td>
+</tr>
+<tr>
+<td>Testcontainers</td>
+<td>Real PostgreSQL in integration tests</td>
+</tr>
+<tr>
+<td>Python scripts</td>
+<td>Workflow, security and recovery checks on the running system</td>
+</tr>
+<tr>
+<td>Postman and Newman</td>
+<td>Repeatable API collection</td>
+</tr>
+<tr>
+<td>Chrome in headless mode</td>
+<td>Browser checks and screenshots</td>
+</tr>
+</tbody>
+</table></div>
+<p>What each kind of test can and cannot show is in <a href="testing-and-evaluation.html#testing-strategy">testing strategy</a>.</p>
+<h2 id="technologies-i-did-not-use">Technologies I did not use</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Technology</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Message broker (Kafka, RabbitMQ)</td>
+<td>Notifications are database rows in the same service. A broker would be useful for email or a separate notification service. <a href="architecture.html#why-calls-are-synchronous">More</a></td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Not required; see the <a href="#docker-and-docker-compose">comparison</a></td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>No shared session is needed while Frontend has one instance</td>
+</tr>
+<tr>
+<td>PostGIS</td>
+<td>The haversine function is enough for this number of chargers</td>
+</tr>
+<tr>
+<td>React or similar</td>
+<td>The assignment asks for Thymeleaf; see the <a href="#spring-mvc-and-thymeleaf">comparison</a></td>
+</tr>
+<tr>
+<td>Cloud object storage</td>
+<td>Photos are small and few in the demonstration; see <a href="database-design.html#why-photos-are-in-postgresql">photo storage</a></td>
+</tr>
+</tbody>
+</table></div>
+</main>
+</body>
+</html>

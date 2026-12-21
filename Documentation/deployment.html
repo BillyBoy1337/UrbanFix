@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix deployment guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-deployment-guide">UrbanFix deployment guide</h1>
+<p>This guide explains how to run UrbanFix on one computer, which mode to choose, and what to check when something does not start. The commands were written for macOS and work in zsh, bash and Fish unless a block says otherwise. Run them from the project root.</p>
+<ul>
+<li><a href="#choose-a-mode">Choose a mode</a></li>
+<li><a href="#first-start">First start</a></li>
+<li><a href="#full-demonstration">Full demonstration</a></li>
+<li><a href="#lightweight-mode">Lightweight mode</a></li>
+<li><a href="#ui-preview-without-docker">UI preview without Docker</a></li>
+<li><a href="#demonstration-data">Demonstration data</a></li>
+<li><a href="#addresses">Addresses</a></li>
+<li><a href="#containers-and-volumes">Containers and volumes</a></li>
+<li><a href="#verification-scripts">Verification scripts</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+</ul>
+<h2 id="choose-a-mode">Choose a mode</h2>
+<p><a href="diagrams/D21-development-modes.svg"><img src="diagrams/D21-development-modes.svg" alt="Diagram D21-development-modes" /></a></p>
+<p><strong>Diagram D21. Development modes.</strong> Flowchart. Sources: <span title="scripts/start-local.sh"><code>start-local.sh</code></span>, <span title="scripts/start-ui-preview.sh"><code>start-ui-preview.sh</code></span>, <span title="compose.yaml"><code>compose.yaml</code></span>. <a href="diagrams/D21-development-modes.svg">SVG</a></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>UI preview</th>
+<th>Lightweight</th>
+<th>Full</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start</td>
+<td><code>./scripts/start-ui-preview.sh</code></td>
+<td><code>./scripts/start-local.sh --lite</code></td>
+<td><code>./scripts/start-local.sh</code></td>
+</tr>
+<tr>
+<td>Stop</td>
+<td>Ctrl+C or <code>./scripts/stop-ui-preview.sh</code></td>
+<td><code>./scripts/stop-local.sh</code></td>
+<td><code>./scripts/stop-local.sh</code></td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Fictional, in memory</td>
+<td>Real databases</td>
+<td>Real databases</td>
+</tr>
+<tr>
+<td>Observed memory of all containers</td>
+<td>None</td>
+<td>2,329 MiB</td>
+<td>3,147 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>The memory values are single samples of the final build on my computer. Lightweight mode used about 26% less than full mode.</p>
+<h3 id="why-three-modes">Why three modes</h3>
+<p><em>Recorded reason:</em> the full system was measured at 3,966 MiB on 12 December 2026, on a computer with 8 GB of memory where Docker could use 6.77 GiB. Starting everything to move a button was too slow, so the work is divided by the question it answers:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Smallest mode that answers it</th>
+<th>What it cannot show</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Does the page look right?</td>
+<td>UI preview</td>
+<td>Anything about the real services</td>
+</tr>
+<tr>
+<td>Does a feature work with real data?</td>
+<td>Lightweight</td>
+<td>Replicas, failover, metrics, traces</td>
+</tr>
+<tr>
+<td>Does the complete system work?</td>
+<td>Full</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Lightweight mode leaves out only monitoring and the second Assets replica. Security, databases and business rules are the same, so a result there is still a real result. This was a written rule of the plan: &quot;Lightweight mode may omit optional observability only&quot;.</p>
+<p><strong>Alternative.</strong> Running services directly from an IDE uses less memory than containers, but needs PostgreSQL, Eureka and six configurations by hand, and differs from the demonstration.</p>
+<p>Stop one mode before starting another. Lightweight and full mode use the same Compose project and the same database volume, so data created in one is visible in the other.</p>
+<h2 id="first-start">First start</h2>
+<p><strong>You need</strong> Docker Desktop with Compose v2, Python 3 for the readiness check, and free ports 8080, 18084 to 18086, 3000, 9090 and 9411. Java 21 is needed only for Maven and the UI preview, because Docker builds the application itself.</p>
+<ol>
+<li>
+<p>Create the local configuration. If <code>.env</code> is missing, the script creates it from <code>.env.example</code>, makes it readable only by you, and stops:</p>
+<pre><code class="language-sh">./scripts/start-local.sh
+</code></pre>
+</li>
+<li>
+<p>Open <code>.env</code> and give every empty value a different secret. This command prints one suitable value:</p>
+<pre><code class="language-sh">openssl rand -hex 24
+</code></pre>
+<p><code>URBANFIX_DEMO_PASSWORD</code> is the password of all demonstration accounts. It must have at least 12 characters.</p>
+</li>
+<li>
+<p>Start again. The first build downloads dependencies and takes several minutes:</p>
+<pre><code class="language-sh">./scripts/start-local.sh
+</code></pre>
+</li>
+</ol>
+<p>Keep this <code>.env</code>. PostgreSQL stores the database passwords when the volume is first created, so later changes in the file do not change them in the database.</p>
+<p>Plain Compose works too. <code>--profile observability</code> adds the three monitoring containers:</p>
+<pre><code class="language-sh">docker compose --env-file .env -p urbanfix-delivery --profile observability up --build -d
+</code></pre>
+<p>The script does three things that plain Compose does not:</p>
+<ul>
+<li>It builds images one by one. Seven Maven builds at the same time could need more memory than a small laptop has.</li>
+<li>It starts services in dependency order, with one Assets replica before the second. On an empty database, one instance then creates the tables and the second finds them ready.</li>
+<li>It checks real requests before it reports success.</li>
+</ul>
+<h2 id="full-demonstration">Full demonstration</h2>
+<pre><code class="language-sh">./scripts/start-local.sh              # build images, then start
+./scripts/start-local.sh --no-build   # start with existing images
+</code></pre>
+<p>When the containers are healthy, <code>scripts/check-ready.py</code> sends requests through the Gateway: the home page, charger pages, and the login and overview of each demo role. Only after every request passes twice in a row does the script print <code>UrbanFix is ready</code>.</p>
+<p><em>Recorded reason</em>, from the script: &quot;Container health shows that each JVM is up. It does not show that the services can already find each other through Eureka.&quot; The check repeats only connection errors and the answers 502, 503 and 504. Any other unexpected answer, such as a wrong password, stops it at once, because waiting would not help.</p>
+<p>Observed time for this check was 30 to 107 seconds in most full starts. When the computer had little free memory it took 190.6 seconds, and one attempt exceeded the 120-second limit. Start the application before the presentation begins, or at its first minute.</p>
+<h2 id="lightweight-mode">Lightweight mode</h2>
+<pre><code class="language-sh">./scripts/start-local.sh --lite           # existing images
+./scripts/start-local.sh --lite --build   # after Java changes, or the first time
+</code></pre>
+<p>It runs eight containers: PostgreSQL, Discovery, Identity, one Assets replica, Incidents, Photos, Frontend and Gateway. Tracing export is off, so services do not try to reach Zipkin. The administrator page reports availability from readiness checks and says that monitoring is not running.</p>
+<p>After a change in a template, CSS or JavaScript file, this command rebuilds only Frontend and keeps the current mode:</p>
+<pre><code class="language-sh">./scripts/rebuild-frontend.sh
+</code></pre>
+<h2 id="ui-preview-without-docker">UI preview without Docker</h2>
+<pre><code class="language-sh">./scripts/start-ui-preview.sh
+</code></pre>
+<p>Open <a href="http://127.0.0.1:8081/login">http://127.0.0.1:8081/login</a> and choose one of five roles. The preview runs the real Thymeleaf templates, CSS and JavaScript, but the other services are replaced by fictional data in the Frontend test sources. Refresh the browser to see a changed template; restart after a Java change.</p>
+<p>The preview is useful for layout only. It does not prove that Frontend works with the real services, and actions that change business data are not available. Every page shows the label &quot;UI Preview · Mock Data&quot;. The preview classes are not included in the application JAR.</p>
+<h3 id="java-21-on-macos">Java 21 on macOS</h3>
+<p>The script looks for Java 21 in <code>JAVA_HOME</code>, the installed macOS versions, <code>PATH</code>, and <code>target/ui-preview-jdk/</code>. If you do not have it, this block downloads Eclipse Temurin into the project only and checks its SHA-256. It uses bash syntax, so in Fish start <code>bash</code> first. On an Intel Mac use the <code>x64_mac</code> file name.</p>
+<pre><code class="language-bash">mkdir -p target/ui-preview-jdk
+(
+    set -e
+    cd target/ui-preview-jdk
+    release='https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2'
+    archive='OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz'
+    curl -fLO &quot;$release/$archive.sha256.txt&quot;
+    curl -fLO &quot;$release/$archive&quot;
+    awk -v archive=&quot;$archive&quot; 'NR == 1 {print $1 &quot;  &quot; archive}' &quot;$archive.sha256.txt&quot; | shasum -a 256 -c -
+    tar -xzf &quot;$archive&quot;
+    ./jdk-21.0.13.1+2/Contents/Home/bin/java -version
+    rm &quot;$archive&quot;
+)
+</code></pre>
+<blockquote>
+<p><code>./mvnw clean</code> deletes the whole <code>target/</code> folder, including this JDK and the local Newman installation. Use <code>./mvnw verify</code> without <code>clean</code> for normal work.</p>
+</blockquote>
+<h2 id="demonstration-data">Demonstration data</h2>
+<p>With demo mode on, the first start creates accounts and six chargers. The main accounts are in the <span title="README.md">README</span>.</p>
+<p>For a fuller demonstration, set <code>URBANFIX_DEMO_EXPANDED=true</code> in <code>.env</code> before starting, then import the fictional history:</p>
+<pre><code class="language-sh">python3 scripts/seed-demo-history.py --fictional-demo
+</code></pre>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Amount</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chargers</td>
+<td>36 in five zones (Centro, Norte, Sul, Poente, Nascente)</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>96, of which 18 are active</td>
+</tr>
+<tr>
+<td>Reports</td>
+<td>128</td>
+</tr>
+<tr>
+<td>Complaints</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Photos</td>
+<td>197 JPEG files</td>
+</tr>
+<tr>
+<td>Accounts</td>
+<td>22 citizens, 3 operators, 6 teams, 2 moderators, 1 administrator</td>
+</tr>
+</tbody>
+</table></div>
+<p>Everything is fictional. Charger names and positions are examples around Castelo Branco, not a real network. The import uses fixed identifiers and can be run again without creating duplicates. Turning the option off later does not delete anything.</p>
+<h2 id="addresses">Addresses</h2>
+<p>All ports are bound to <code>127.0.0.1</code>, so other computers cannot reach them.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Address</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td><a href="http://127.0.0.1:8080">http://127.0.0.1:8080</a></td>
+<td>Both</td>
+</tr>
+<tr>
+<td>Assets Swagger UI</td>
+<td><a href="http://127.0.0.1:8080/docs/assets/swagger-ui.html">http://127.0.0.1:8080/docs/assets/swagger-ui.html</a></td>
+<td>Both</td>
+</tr>
+<tr>
+<td>Identity Swagger UI</td>
+<td><a href="http://127.0.0.1:18084/swagger-ui.html">http://127.0.0.1:18084/swagger-ui.html</a></td>
+<td>Both</td>
+</tr>
+<tr>
+<td>Incidents Swagger UI</td>
+<td><a href="http://127.0.0.1:18085/swagger-ui.html">http://127.0.0.1:18085/swagger-ui.html</a></td>
+<td>Both</td>
+</tr>
+<tr>
+<td>Photos Swagger UI</td>
+<td><a href="http://127.0.0.1:18086/swagger-ui.html">http://127.0.0.1:18086/swagger-ui.html</a></td>
+<td>Both</td>
+</tr>
+<tr>
+<td>Prometheus targets</td>
+<td><a href="http://127.0.0.1:9090/targets">http://127.0.0.1:9090/targets</a></td>
+<td>Full</td>
+</tr>
+<tr>
+<td>Grafana technical dashboard</td>
+<td><a href="http://127.0.0.1:3000/d/urbanfix-technical">http://127.0.0.1:3000/d/urbanfix-technical</a></td>
+<td>Full</td>
+</tr>
+<tr>
+<td>Grafana business dashboard</td>
+<td><a href="http://127.0.0.1:3000/d/urbanfix-business">http://127.0.0.1:3000/d/urbanfix-business</a></td>
+<td>Full</td>
+</tr>
+<tr>
+<td>Zipkin</td>
+<td><a href="http://127.0.0.1:9411/zipkin/">http://127.0.0.1:9411/zipkin/</a></td>
+<td>Full</td>
+</tr>
+</tbody>
+</table></div>
+<p>Grafana uses the account <code>admin</code> and the value of <code>GRAFANA_ADMIN_PASSWORD</code>.</p>
+<h2 id="containers-and-volumes">Containers and volumes</h2>
+<p><a href="diagrams/D03-deployment.svg"><img src="diagrams/D03-deployment.svg" alt="Diagram D03-deployment" /></a></p>
+<p><strong>Diagram D03. Deployment.</strong> UML-inspired deployment view drawn as a flowchart. Full mode has 12 containers; lightweight mode has the 8 green and yellow ones, without the grey ones. Calls between business services, registration and metrics lines are in diagrams <a href="architecture.html#service-communication">D04</a> and <a href="architecture.html#observability">D22</a>. Source: <span title="compose.yaml"><code>compose.yaml</code></span>. <a href="diagrams/D03-deployment.svg">SVG</a></p>
+<ul>
+<li><strong>Images.</strong> One <span title="Dockerfile"><code>Dockerfile</code></span> builds all seven applications; the <code>MODULE</code> argument selects one. The build stage uses a JDK, the final image has only a JRE and runs as a normal user.</li>
+<li><strong>Memory.</strong> Each JVM starts with a heap of 64 MiB and may grow to 384 MiB. Eight JVMs on one laptop are the main limit of the project, so the settings prefer low memory to speed: the serial garbage collector needs the fewest threads, and each JVM is told to expect two processors. <em>Recorded:</em> the initial heap was 128 MiB until a run in which all services stopped responding together. A JVM that runs out of memory exits instead of continuing in a damaged state.</li>
+<li><strong>Health.</strong> Compose waits for each readiness endpoint. For services with a database, readiness includes the database connection. A service may take up to 240 seconds to start before a failed check counts.</li>
+<li><strong>Replicas.</strong> <code>replicas: 2</code> is in the Compose file. Assets has no published host port, because two containers cannot use the same one. Requests reach it through the Gateway.</li>
+<li><strong>Restart.</strong> No restart policy is set. A container that stops stays stopped, which makes a failure visible in the demonstration. On a server, <code>restart: unless-stopped</code> would be better.</li>
+<li><strong>Data.</strong> <code>stop-local.sh</code> stops containers and keeps the named volumes. <code>docker compose down -v</code> would delete the databases and photos, so do not use it on a project whose data you need.</li>
+<li><strong>Zipkin</strong> keeps traces in memory. They disappear when its container stops.</li>
+</ul>
+<h3 id="moving-to-a-server">Moving to a server</h3>
+<p>The project was run only on one computer. A server deployment would still need HTTPS in front of the Gateway, <code>URBANFIX_SECURE_COOKIES=true</code>, demo mode switched off, no published service or monitoring ports, database backups, and shared sessions if Frontend should have more than one instance.</p>
+<h2 id="verification-scripts">Verification scripts</h2>
+<p>Use a demonstration database. Most scripts create accounts, reports or incidents.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Script</th>
+<th>What it checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>smoke-platform.sh</code></td>
+<td>Page through Gateway, Frontend, Assets and PostgreSQL; two Assets registrations in Eureka (full mode only)</td>
+</tr>
+<tr>
+<td><code>smoke-login.py</code></td>
+<td>Five logins, logout, redirects, controlled Identity outage</td>
+</tr>
+<tr>
+<td><code>smoke-accounts.py</code></td>
+<td>Registration, CSRF, preferences, suspension</td>
+</tr>
+<tr>
+<td><code>smoke-reports.py</code></td>
+<td>Browser photo upload, grouping, confirmation, retry</td>
+</tr>
+<tr>
+<td><code>smoke-workflow.py</code></td>
+<td>Complete five-role workflow</td>
+</tr>
+<tr>
+<td><code>smoke-observability.py</code></td>
+<td>Prometheus, Grafana queries, Zipkin trace, loss of one replica</td>
+</tr>
+<tr>
+<td><code>smoke-persistence.py</code></td>
+<td>Data and photos after the PostgreSQL container is recreated</td>
+</tr>
+<tr>
+<td><code>smoke-postman.cjs</code></td>
+<td>The Postman collection with Newman</td>
+</tr>
+</tbody>
+</table></div>
+<p>The Python scripts need the values from <code>.env</code>. This works in any shell because the commands run inside bash:</p>
+<pre><code class="language-sh">bash -c 'set -a; . ./.env; set +a; python3 scripts/smoke-login.py'
+</code></pre>
+<p>For the Postman collection, install Newman inside the project first:</p>
+<pre><code class="language-sh">npm install --prefix target/postman-runner --no-audit --no-fund newman@6.2.3
+bash -c 'set -a; . ./.env; set +a; NODE_PATH=&quot;$PWD/target/postman-runner/node_modules&quot; node scripts/smoke-postman.cjs'
+</code></pre>
+<p>To work with a second, separate environment, set <code>URBANFIX_COMPOSE_PROJECT</code> and <code>URBANFIX_ENV_FILE</code>. Only the Gateway port can be changed (<code>URBANFIX_PORT</code>). The other host ports are fixed, so only one environment can run at a time.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The script names a route and ends without &quot;ready&quot;</td>
+<td>Services are still discovering each other, or the computer is short of memory</td>
+<td>Containers keep running. Wait a minute and run the start command again with <code>--no-build</code></td>
+</tr>
+<tr>
+<td>&quot;Port is already allocated&quot;</td>
+<td>Another project uses the port</td>
+<td><code>docker compose ls</code> shows running projects</td>
+</tr>
+<tr>
+<td>Service exits with &quot;password authentication failed&quot;</td>
+<td><code>.env</code> differs from the one used when the volume was created</td>
+<td>Use the original <code>.env</code>, or another project name with a new volume</td>
+</tr>
+<tr>
+<td>Pages return 503 for some seconds after a restart</td>
+<td>Eureka caches are not refreshed yet</td>
+<td>Wait about 15 seconds and reload</td>
+</tr>
+<tr>
+<td>First upload takes very long</td>
+<td>Cold services or little free memory</td>
+<td>Send one warm-up report before the demonstration</td>
+</tr>
+<tr>
+<td>Map is grey but markers are visible</td>
+<td>OpenStreetMap tiles are blocked</td>
+<td>Use the result list; it does not depend on tiles</td>
+</tr>
+<tr>
+<td>Preview says a startup is in progress</td>
+<td>An earlier start was interrupted</td>
+<td>Check that it is not running, then remove the empty folder <code>target/ui-preview/start.lock</code></td>
+</tr>
+<tr>
+<td>&quot;Java 21 is required&quot;</td>
+<td>Another Java version is active</td>
+<td>Follow <a href="#java-21-on-macos">Java 21 on macOS</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Logs of the most relevant services:</p>
+<pre><code class="language-sh">docker compose -p urbanfix-delivery --env-file .env logs --tail=100 frontend identity incidents gateway
+</code></pre>
+</main>
+</body>
+</html>

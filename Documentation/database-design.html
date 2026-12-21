@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix database design</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-database-design">UrbanFix database design</h1>
+<p>UrbanFix runs one PostgreSQL 17 server with four databases: <code>identity</code>, <code>assets</code>, <code>incidents</code> and <code>photos</code>. Each service has its own database, user and password, so a service cannot read another service's tables. Flyway creates and upgrades every schema.</p>
+<ul>
+<li><a href="#why-one-database-per-service">Why one database per service</a></li>
+<li><a href="#how-to-read-the-diagrams">How to read the diagrams</a></li>
+<li><a href="#identity">Identity</a></li>
+<li><a href="#assets">Assets</a></li>
+<li><a href="#incidents">Incidents</a></li>
+<li><a href="#photos">Photos</a></li>
+<li><a href="#references-between-services">References between services</a></li>
+<li><a href="#migrations">Migrations</a></li>
+<li><a href="#why-photos-are-in-postgresql">Why photos are in PostgreSQL</a></li>
+<li><a href="#geographic-data">Geographic data</a></li>
+<li><a href="#design-choices">Design choices</a></li>
+</ul>
+<h2 id="why-one-database-per-service">Why one database per service</h2>
+<p><strong>What was implemented.</strong> On the first start, <span title="deploy/database/01-service-databases.sh"><code>01-service-databases.sh</code></span> creates a role and a database for each of four services. It also removes the general right to connect, so the <code>photos</code> user cannot even open the <code>incidents</code> database.</p>
+<p><strong>Why.</strong> If two services used one schema, one could change the other's rows without its rules. For example, a direct <code>UPDATE</code> could close an incident without a history entry. Separate logins turn &quot;please do not do this&quot; into &quot;this is not possible&quot;. A service can also change its tables without asking the others.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Isolation</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One shared schema</td>
+<td>None</td>
+<td>Simplest, with joins and foreign keys between all tables</td>
+</tr>
+<tr>
+<td>One database, one schema for each service</td>
+<td>Good, if the rights are correct</td>
+<td>A join between schemas is still tempting</td>
+</tr>
+<tr>
+<td><strong>One server, one database for each service</strong></td>
+<td>A query cannot cross databases</td>
+<td>One container; the server is shared</td>
+</tr>
+<tr>
+<td>One server for each service</td>
+<td>Also separates load and failures</td>
+<td>Four PostgreSQL containers on a laptop</td>
+</tr>
+</tbody>
+</table></div>
+<p>The third option was selected. <em>Justification:</em> it gives the isolation that the microservice design needs, with the memory of one server.</p>
+<p><strong>What is lost.</strong> There are no joins or foreign keys between services. The list of incidents cannot read the charger name from Assets in the same query, so the name is <a href="#references-between-services">copied</a>. One transaction cannot cover two services.</p>
+<p><strong>Failure.</strong> If PostgreSQL stops, all four services lose their data and their readiness check fails. The databases are separated by rights, not by hardware. The data itself survived when the container was recreated, because it is in a named volume (<a href="testing-and-evaluation.html#failover-and-recovery">test</a>).</p>
+<p>The script runs only when the volume is empty. This is why a later change of the passwords in <code>.env</code> has no effect on an existing database.</p>
+<h2 id="how-to-read-the-diagrams">How to read the diagrams</h2>
+<p>The four diagrams are entity-relationship diagrams in crow's foot notation. A line between two tables is a real foreign key. A column described as <code>logical</code> holds an identifier from another service's database. PostgreSQL cannot enforce that link, so the application checks it when the row is created. Long tables show the main columns only.</p>
+<h2 id="identity">Identity</h2>
+<p><a href="diagrams/D07-er-identity.svg"><img src="diagrams/D07-er-identity.svg" alt="Diagram D07-er-identity" /></a></p>
+<p><strong>Diagram D07. Identity database.</strong> Entity-relationship diagram. Source: <span title="identity/src/main/resources/db/migration/V1__accounts.sql"><code>V1__accounts.sql</code></span>. <a href="diagrams/D07-er-identity.svg">SVG</a></p>
+<p>A technical team is an account that belongs to an operator. The table references itself, and a <code>CHECK</code> says that <code>operator_id</code> is filled in exactly when the role is <code>TECHNICAL_TEAM</code>.</p>
+<h2 id="assets">Assets</h2>
+<p><a href="diagrams/D08-er-assets.svg"><img src="diagrams/D08-er-assets.svg" alt="Diagram D08-er-assets" /></a></p>
+<p><strong>Diagram D08. Assets database.</strong> Entity-relationship diagram. Sources: <span title="assets/src/main/resources/db/migration/V1__asset_categories.sql"><code>V1__asset_categories.sql</code></span>, <span title="assets/src/main/resources/db/migration/V2__charger_inventory.sql"><code>V2__charger_inventory.sql</code></span>. <a href="diagrams/D08-er-assets.svg">SVG</a></p>
+<p>Categories and fault types are rows, not Java constants, because the assignment asks for them to be configurable as data. An administrator can add a fault type without a new release. The first four fault types are the ones named in the assignment.</p>
+<p>A charger is deactivated, not deleted. Old incidents can still refer to it.</p>
+<h2 id="incidents">Incidents</h2>
+<p><a href="diagrams/D09-er-incidents.svg"><img src="diagrams/D09-er-incidents.svg" alt="Diagram D09-er-incidents" /></a></p>
+<p><strong>Diagram D09. Incidents database.</strong> Entity-relationship diagram with the main columns. Sources: migrations V1 to V7 in <span title="incidents/src/main/resources/db/migration"><code>incidents/…/db/migration</code></span>. <a href="diagrams/D09-er-incidents.svg">SVG</a></p>
+<p>Some rules are enforced by the database, so they hold even if two requests arrive together:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Constraint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The same submission is stored once</td>
+<td><code>UNIQUE (reporter_id, submission_key)</code></td>
+</tr>
+<tr>
+<td>A citizen confirms an incident once</td>
+<td>Primary key <code>(incident_id, citizen_id)</code></td>
+</tr>
+<tr>
+<td>A person gets one notification per status change</td>
+<td><code>UNIQUE (transition_id, recipient_id)</code></td>
+</tr>
+<tr>
+<td>A notification has exactly one source</td>
+<td><code>CHECK (num_nonnulls(transition_id, complaint_id) = 1)</code></td>
+</tr>
+<tr>
+<td>The same complaint is stored once</td>
+<td><code>UNIQUE (citizen_id, idempotency_key)</code></td>
+</tr>
+<tr>
+<td>A report is flagged once</td>
+<td><code>abuse_flag.report_id UNIQUE</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Two views calculate values when they are read. <code>incident_summary</code> adds report count, highest severity, map position and the four parts of the priority score. <code>business_incident_summary</code> is the same data without hidden incidents and feeds statistics and metrics. Because the score includes age, storing it would make it wrong the next day.</p>
+<h3 id="two-positions-for-one-incident">Two positions for one incident</h3>
+<p>Until migration V7, an incident had only the position of its first reporter. A demonstration report sent from far away therefore put a Castelo Branco charger in the wrong part of the map. V7 added <code>asset_latitude</code> and <code>asset_longitude</code> for the charger and left the reported position unchanged. Maps, distance searches and grouping now use the charger's position. The <a href="business-logic.html#why-the-charger-position-is-used">business logic document</a> explains the effect on grouping.</p>
+<p>Existing rows needed the charger position from Assets, and a migration cannot call another service. <span title="incidents/src/main/java/pt/urbanfix/incidents/AssetLocationBackfill.java"><code>AssetLocationBackfill.java</code></span> does it after startup and retries every 10 minutes if Assets is not available. Until then, the views fall back to the reported position.</p>
+<h2 id="photos">Photos</h2>
+<p><a href="diagrams/D10-er-photos.svg"><img src="diagrams/D10-er-photos.svg" alt="Diagram D10-er-photos" /></a></p>
+<p><strong>Diagram D10. Photos database.</strong> Entity-relationship diagram. Source: <span title="photos/src/main/resources/db/migration/V1__photo_storage.sql"><code>V1__photo_storage.sql</code></span>. <a href="diagrams/D10-er-photos.svg">SVG</a></p>
+<p>Images are stored in PostgreSQL as <code>bytea</code>; the reasons are <a href="#why-photos-are-in-postgresql">below</a>. A batch is the set of photos sent with one report. Its identifier and fingerprint let Photos recognise a repeated upload.</p>
+<h2 id="references-between-services">References between services</h2>
+<p>A foreign key cannot cross databases, so each logical reference has another protection:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Reference</th>
+<th>How it is kept correct</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Incident to charger</td>
+<td>Incidents reads the active charger from Assets before saving, then copies name, zone, category and position</td>
+</tr>
+<tr>
+<td>Incident to team</td>
+<td>Incidents asks Identity for the operator's active teams before assigning</td>
+</tr>
+<tr>
+<td>Report to photos</td>
+<td>Photos are stored first. If the report then fails, the batch is an orphan</td>
+</tr>
+<tr>
+<td>Orphan photos</td>
+<td>Photos checks batches unused for 24 hours with Incidents and deletes only unreferenced ones</td>
+</tr>
+<tr>
+<td>Report to citizen</td>
+<td>The identifier comes from the verified token, never from the request body</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why the values are copied.</strong> A list of 24 incidents would otherwise need up to 24 calls to Assets, and no list at all when Assets is down. The copy is also better history: if the operator renames a charger, an old incident still says what was reported at that time. The cost is that a corrected name or zone does not reach existing incidents.</p>
+<p>There is no distributed transaction. If Photos succeeds and Incidents fails, the client can repeat the request with the same key. Photos recognises the batch and returns the same images.</p>
+<h2 id="migrations">Migrations</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Version</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity</td>
+<td>V1</td>
+<td>Accounts and signing key</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>V1, V2</td>
+<td>Categories; fault types, chargers, distance function</td>
+</tr>
+<tr>
+<td>Photos</td>
+<td>V1</td>
+<td>Batches and images</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V1</td>
+<td>Incidents, reports, confirmations, history, first summary view</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V2</td>
+<td>Report decisions, complaints, notifications, priority weights</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V3</td>
+<td>Complaint idempotency key, with values for existing rows</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V4</td>
+<td>Abuse flags</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V5</td>
+<td>Priority score split into four parts</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V6</td>
+<td>One SQL function for the live score and the simulator</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td>V7</td>
+<td>Charger position and complaint-outcome notifications</td>
+</tr>
+</tbody>
+</table></div>
+<p>Hibernate runs with <code>ddl-auto=validate</code>: it compares the Java entities with the schema and never changes tables. I tested V7 on a restored copy of an older database before applying it to the demonstration data. The automated test is <code>upgradePreservesReportedCoordinatesPriorityAndNotifications</code>.</p>
+<h2 id="why-photos-are-in-postgresql">Why photos are in PostgreSQL</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>PostgreSQL <code>bytea</code> (used)</th>
+<th>Files in a volume</th>
+<th>Object storage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Photo and its record saved together</td>
+<td>Yes, one transaction</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Backup</td>
+<td>One, with all data</td>
+<td>Two, which must match</td>
+<td>Two</td>
+</tr>
+<tr>
+<td>Extra container</td>
+<td>No</td>
+<td>No</td>
+<td>Yes, or a cloud account</td>
+</tr>
+<tr>
+<td>Two copies of Photos</td>
+<td>Work at once</td>
+<td>Need a shared volume</td>
+<td>Work at once</td>
+</tr>
+<tr>
+<td>Large amounts</td>
+<td>Database and backups grow fast</td>
+<td>Good</td>
+<td>Best; the browser can download directly</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>Justification:</em> a report has at most three photos of 5 MB, and the demonstration has about 200 images. For this amount, one transaction and one backup are worth more than speed. With a whole city, object storage would be the better choice. Only the Photos service would change, because the others know only identifiers.</p>
+<p>The complete image is in memory while it is read or written. Together with decoding, this is why Photos <a href="security.html#photos-and-internal-calls">decodes one image at a time</a>. Thumbnails of at most 420 pixels are stored at upload, so a list does not read the originals.</p>
+<h2 id="geographic-data">Geographic data</h2>
+<ul>
+<li><strong>Storage.</strong> Positions are two <code>double precision</code> columns in decimal degrees, with a <code>CHECK</code> on the valid range.</li>
+<li><strong>Distance.</strong> <code>urbanfix_distance_m</code> uses the haversine formula with an earth radius of 6,371 km. It assumes a round earth, and the error is far smaller than the 25-metre rule needs. The value inside the root is limited to 1, because rounding could otherwise cause an error for opposite points.</li>
+<li><strong>Same function in two databases.</strong> Assets and Incidents each define it in their own migration, because a function cannot be shared between databases. It is a small duplication that must stay equal.</li>
+<li><strong>No index helps a distance search.</strong> PostgreSQL calculates the distance for each row that passes the other filters. In grouping, the index on operator, category, fault and time leaves few rows. In the charger search it checks every active charger, which is fast for 36 and would be slow for many thousands.</li>
+<li><strong>Alternative.</strong> PostGIS has a spatial index and exact distances. It needs another database image, and is the natural next step if the number of chargers grows.</li>
+<li><strong>Maps.</strong> The browser receives positions from UrbanFix and only the background from OpenStreetMap. Heat map points are rounded to about 100 metres.</li>
+</ul>
+<h2 id="design-choices">Design choices</h2>
+<ul>
+<li><strong>JPA and JdbcClient together.</strong> JPA loads and saves single entities, with a row lock when an incident changes. JdbcClient runs the grouping, view and statistics queries, which are easier to read as SQL. The <a href="technology-stack.html#spring-data-jpa-and-jdbcclient">technology document</a> has the trade-off.</li>
+<li><strong>Two kinds of lock.</strong> Accounts and chargers are rarely changed at the same moment, so they have a version number, and if two transactions overlap, the second one fails. An incident is a place where several roles meet, so its row is locked first and the second request waits. The version is not sent to the edit forms: if two people open the same form and save one after the other, the last one wins.</li>
+<li><strong>UUID identifiers.</strong> Services create identifiers without asking a shared sequence, and an identifier does not reveal how many rows exist.</li>
+<li><strong><code>timestamptz</code> for every time.</strong> Statistics convert to <code>Europe/Lisbon</code> only when they group by day.</li>
+<li><strong>Indexes follow the queries.</strong> For example, grouping uses <code>(operator_id, category, fault_code, created_at)</code>, the inbox uses <code>(recipient_id, id DESC)</code>, and the charger search has an index on zone for active chargers only.</li>
+</ul>
+</main>
+</body>
+</html>

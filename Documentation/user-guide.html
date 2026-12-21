@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix user guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-user-guide">UrbanFix user guide</h1>
+<p>UrbanFix has five roles, and each one sees a different menu and overview after signing in. This guide follows one broken charger from the first report to the closed repair.</p>
+<blockquote>
+<p>Screenshots marked <em>mock-data UI preview</em> show the real pages with fictional data and no other services. They illustrate the interface. Screenshots marked <em>real deployment</em> come from the complete running system.</p>
+</blockquote>
+<ul>
+<li><a href="#what-each-role-can-do">What each role can do</a></li>
+<li><a href="#start-search-and-sign-in">Start: search and sign in</a></li>
+<li><a href="#citizen">Citizen</a></li>
+<li><a href="#moderator">Moderator</a></li>
+<li><a href="#asset-operator">Asset operator</a></li>
+<li><a href="#technical-team">Technical team</a></li>
+<li><a href="#administrator">Administrator</a></li>
+<li><a href="#preferences-dark-theme-and-mobile">Preferences, dark theme and mobile</a></li>
+<li><a href="#messages-you-may-see">Messages you may see</a></li>
+</ul>
+<h2 id="what-each-role-can-do">What each role can do</h2>
+<p><a href="diagrams/D05-use-cases-community.svg"><img src="diagrams/D05-use-cases-community.svg" alt="Diagram D05-use-cases-community" /></a></p>
+<p><strong>Diagram D05. Use cases of visitors, citizens and moderators.</strong> UML-inspired use case diagram drawn as a flowchart, because Mermaid has no use case type. Sources: <span title="frontend/src/main/java/pt/urbanfix/frontend/BrowserSecurity.java"><code>BrowserSecurity.java</code></span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/ReportingController.java"><code>ReportingController.java</code></span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/WorkflowController.java"><code>WorkflowController.java</code></span>. <a href="diagrams/D05-use-cases-community.svg">SVG</a></p>
+<p><a href="diagrams/D06-use-cases-operations.svg"><img src="diagrams/D06-use-cases-operations.svg" alt="Diagram D06-use-cases-operations" /></a></p>
+<p><strong>Diagram D06. Use cases of operators, teams and administrators.</strong> UML-inspired use case diagram drawn as a flowchart. Sources: <span title="assets/src/main/java/pt/urbanfix/assets/InventoryController.java"><code>InventoryController.java</code></span>, <span title="incidents/src/main/java/pt/urbanfix/incidents/WorkflowService.java"><code>WorkflowService.java</code></span>, <span title="identity/src/main/java/pt/urbanfix/identity/AccountController.java"><code>AccountController.java</code></span>. <a href="diagrams/D06-use-cases-operations.svg">SVG</a></p>
+<h2 id="start-search-and-sign-in">Start: search and sign in</h2>
+<p>Open <a href="http://127.0.0.1:8080">http://127.0.0.1:8080</a>. You can search chargers without an account. Reporting needs a citizen account, which anyone can create.</p>
+<p><img src="screenshots/preview-home.png" alt="Home page" /></p>
+<p><em>Home page (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-login.png" alt="Sign-in page" /></p>
+<p><em>Sign-in page (mock-data UI preview). The role buttons at the top exist only in the preview.</em></p>
+<p>The charger map shows the same results as a list and on a map. Filter by address, connector, power, price or zone, or search near a position. Signed-in users also see whether a charger has an open fault, unless they hide the map in their preferences.</p>
+<p><img src="screenshots/preview-chargers-light.png" alt="Charger list and map" /></p>
+<p><em>Charger search (mock-data UI preview).</em></p>
+<p>A charger's page shows its connector, power, price and maintenance history.</p>
+<p><img src="screenshots/preview-charger-detail.png" alt="Charger details" /></p>
+<p><em>Charger details (mock-data UI preview).</em></p>
+<p>A charger without a fault marker has no open report in UrbanFix. This does not mean that it was tested: UrbanFix has no connection to the physical equipment.</p>
+<p><img src="screenshots/real-popup-dark.png" alt="Charger map in dark theme with an open popup" /></p>
+<p><em>Map popup in the dark theme (real deployment). The light squares are map tiles that had not loaded when the picture was taken; markers and results do not depend on them.</em></p>
+<h2 id="citizen">Citizen</h2>
+<p><img src="screenshots/preview-dashboard-citizen.png" alt="Citizen overview" /></p>
+<p><em>Citizen overview (mock-data UI preview).</em></p>
+<h3 id="report-a-fault">Report a fault</h3>
+<ol>
+<li>Find the charger and select <strong>Report a fault</strong>.</li>
+<li>If the fault is already listed, open it and confirm it. You can still send your own report.</li>
+<li>Choose the fault type and severity, and describe what happened.</li>
+<li>Check the location. The charger's position is used by default. <strong>Use my location</strong> asks the browser for permission.</li>
+<li>Add one to three photos, JPEG or PNG, up to 5 MB and 16 megapixels each.</li>
+<li>Select <strong>Submit report</strong>.</li>
+</ol>
+<p><img src="screenshots/preview-report-form.png" alt="Report form" /></p>
+<p><em>Report form (mock-data UI preview).</em></p>
+<p>UrbanFix adds the report to an existing incident or creates a new one. If the page says that reporting is temporarily unavailable, send the same form again. It will not create a second report.</p>
+<h3 id="follow-it">Follow it</h3>
+<p>The incident page shows each report, the photos and the history. Use <strong>Raise a complaint</strong> if you disagree with how a report or incident was handled.</p>
+<p><img src="screenshots/preview-incident-citizen.png" alt="Incident page for a citizen" /></p>
+<p><em>Resolved incident (mock-data UI preview). The preview uses the same example photo before and after the repair.</em></p>
+<p>You receive a notification inside UrbanFix for every status change and for the outcome of your complaint. No email is sent.</p>
+<p><img src="screenshots/preview-notifications.png" alt="Notifications" /></p>
+<p><em>Notifications (mock-data UI preview).</em></p>
+<p>Your contribution score is the number of accepted reports minus rejected ones.</p>
+<h2 id="moderator">Moderator</h2>
+<p><img src="screenshots/preview-dashboard-moderator.png" alt="Moderator overview" /></p>
+<p><em>Moderator overview (mock-data UI preview).</em></p>
+<ol>
+<li>Open <strong>Review new incidents</strong> and choose one.</li>
+<li>Read each report, look at its photos and distance from the charger, then accept or reject it with a reason.</li>
+<li>When at least one report is accepted, validate the incident. Reject it if it is not a real fault.</li>
+<li>If someone sends abusive reports, use <strong>Flag reporter for administrator review</strong>.</li>
+</ol>
+<p><img src="screenshots/preview-moderator-review.png" alt="Moderator reviews a report" /></p>
+<p><em>Report review (mock-data UI preview).</em></p>
+<p>Rejecting all reports rejects the incident automatically. A <strong>Repeat report</strong> label means that the same citizen has already reported this incident; each report that is not rejected adds priority points.</p>
+<p>In <strong>Complaints</strong>, uphold or dismiss each one with a reason. The citizen is notified. The incident itself changes only if you also take a moderation action.</p>
+<p><img src="screenshots/preview-moderator-complaints.png" alt="Complaints" /></p>
+<p><em>Complaints (mock-data UI preview).</em></p>
+<h2 id="asset-operator">Asset operator</h2>
+<p><img src="screenshots/preview-dashboard-operator.png" alt="Operator overview" /></p>
+<p><em>Operator overview with the highest priorities (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-operator-chargers.png" alt="Charger inventory" /></p>
+<p><em>Charger inventory (mock-data UI preview).</em></p>
+<ol>
+<li>Register and edit your chargers in <strong>Charger inventory</strong>. Deactivate a charger that is no longer in use.</li>
+<li>Open the <strong>Priority queue</strong>. The highest score comes first, and <strong>Score breakdown</strong> explains it.</li>
+<li>Open a validated incident, choose a team and a reason, and assign it.</li>
+<li>When the team has resolved it, check the repair and close the incident.</li>
+</ol>
+<p><img src="screenshots/preview-operator-assign.png" alt="Operator assigns a team" /></p>
+<p><em>Assigning a team (mock-data UI preview).</em></p>
+<p>You see only incidents on your own chargers and can choose only your own teams. After assignment, the team cannot be changed in this version.</p>
+<h2 id="technical-team">Technical team</h2>
+<p><img src="screenshots/preview-dashboard-team.png" alt="Technical team overview" /></p>
+<p><em>Technical team overview (mock-data UI preview).</em></p>
+<ol>
+<li>Open <strong>Assigned work</strong> and choose an incident.</li>
+<li>Start it when you begin the repair.</li>
+<li>Resolve it with a short explanation. A photo is optional but helps the operator to check the work.</li>
+</ol>
+<p><img src="screenshots/preview-team-repair.png" alt="Technical team records a repair" /></p>
+<p><em>Recording a repair (mock-data UI preview).</em></p>
+<h2 id="administrator">Administrator</h2>
+<p><img src="screenshots/preview-dashboard-admin.png" alt="Administrator overview" /></p>
+<p><em>Administrator overview (mock-data UI preview). The preview shows one degraded and one unavailable service on purpose, so every badge is visible. A real example is in the <a href="architecture.html#observability">architecture document</a>.</em></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What you can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Platform overview</td>
+<td>See service availability and replicas, and open Grafana</td>
+</tr>
+<tr>
+<td>Analytics</td>
+<td>Filter incidents and see trends, distributions and the heat map</td>
+</tr>
+<tr>
+<td>Priority settings</td>
+<td>Change weights after previewing their effect</td>
+</tr>
+<tr>
+<td>Accounts</td>
+<td>Change roles, connect a team to an operator, suspend or reactivate</td>
+</tr>
+<tr>
+<td>Abuse flags</td>
+<td>Review moderator concerns</td>
+</tr>
+<tr>
+<td>Asset catalogue</td>
+<td>Add categories and fault types</td>
+</tr>
+</tbody>
+</table></div>
+<p><img src="screenshots/preview-admin-accounts.png" alt="Accounts" /></p>
+<p><em>Accounts (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-admin-catalogue.png" alt="Catalogue" /></p>
+<p><em>Asset catalogue (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-analytics-light.png" alt="Analytics" /></p>
+<p><em>Analytics (mock-data UI preview).</em></p>
+<p>To change the priority formula safely, enter new weights and select <strong>Preview ranking</strong>. The page compares current and proposed positions. Nothing changes until you select <strong>Save weights</strong>.</p>
+<p><img src="screenshots/preview-priority-simulator.png" alt="Priority simulator" /></p>
+<p><em>Priority preview (mock-data UI preview).</em></p>
+<p>You cannot suspend yourself or change your own role; another administrator must do it.</p>
+<h2 id="preferences-dark-theme-and-mobile">Preferences, dark theme and mobile</h2>
+<p>In <strong>Profile and settings</strong> you can change your details, password, theme, default zone and search radius, and hide the map. After changing your email or password you must sign in again on every device.</p>
+<p><img src="screenshots/preview-profile.png" alt="Profile and settings" /></p>
+<p><em>Profile and settings (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-dashboard-citizen-dark.png" alt="Citizen overview in dark theme" /></p>
+<p><em>Dark theme (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-chargers-dark.png" alt="Charger map in dark theme" /></p>
+<p><em>Charger map in the dark theme (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-analytics-dark.png" alt="Analytics in dark theme" /></p>
+<p><em>Analytics in the dark theme (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-mobile-citizen.png" alt="Citizen overview on a narrow screen" width="300"> <img src="screenshots/preview-mobile-report.png" alt="Report form on a narrow screen" width="300"></p>
+<p><em>Pages at 390 pixels wide (mock-data UI preview).</em></p>
+<h2 id="messages-you-may-see">Messages you may see</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sign-in failed. Check your email and password</td>
+<td>Check both. A suspended account gets the same message</td>
+</tr>
+<tr>
+<td>Sign-in is temporarily unavailable</td>
+<td>Identity does not answer. Try again in a moment</td>
+</tr>
+<tr>
+<td>Your session has expired or your access changed</td>
+<td>You were inactive, or your access changed. Sign in again</td>
+</tr>
+<tr>
+<td>This item has changed or the action no longer applies</td>
+<td>Someone else acted first. Refresh the page</td>
+</tr>
+<tr>
+<td>The upload is too large</td>
+<td>Use photos of at most 5 MB</td>
+</tr>
+<tr>
+<td>Map tiles are unavailable</td>
+<td>Use the list. Markers and search still work</td>
+</tr>
+</tbody>
+</table></div>
+</main>
+</body>
+</html>

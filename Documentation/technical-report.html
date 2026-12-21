@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix: reporting and repairing faults in EV chargers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-reporting-and-repairing-faults-in-ev-chargers">UrbanFix: reporting and repairing faults in EV chargers</h1>
+<p><strong>Technical report. Distributed Applications, 3rd year, 1st semester, 2026/2027</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Institution</td>
+<td>Escola Superior de Tecnologia, Universidade Politécnica de Castelo Branco (EST – UPCB)</td>
+</tr>
+<tr>
+<td>Degree</td>
+<td>Bachelor's Degree in Computer Engineering</td>
+</tr>
+<tr>
+<td>Lecturer</td>
+<td>Prof. Alexandre Fonte, PhD</td>
+</tr>
+<tr>
+<td>Student</td>
+<td><code>[TO COMPLETE: full name]</code></td>
+</tr>
+<tr>
+<td>Student number</td>
+<td><code>[TO COMPLETE]</code></td>
+</tr>
+<tr>
+<td>Class / group</td>
+<td><code>[TO COMPLETE]</code></td>
+</tr>
+<tr>
+<td>Other group members</td>
+<td><code>[TO COMPLETE: names and numbers, or &quot;individual work&quot;]</code></td>
+</tr>
+<tr>
+<td>Division of responsibilities</td>
+<td><code>[TO COMPLETE: who did what, or &quot;individual work&quot;]</code></td>
+</tr>
+<tr>
+<td>Date</td>
+<td><code>[TO COMPLETE]</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="contents">Contents</h2>
+<ol>
+<li><a href="#1-summary">Summary</a></li>
+<li><a href="#2-problem-and-objectives">Problem and objectives</a></li>
+<li><a href="#3-requirements-and-compliance">Requirements and compliance</a></li>
+<li><a href="#4-architecture">Architecture</a></li>
+<li><a href="#5-technology-choices">Technology choices</a></li>
+<li><a href="#6-data-design">Data design</a></li>
+<li><a href="#7-security">Security</a></li>
+<li><a href="#8-incident-workflow-and-grouping">Incident workflow and grouping</a></li>
+<li><a href="#9-module-d-prioritization-and-analytics">Module D: prioritization and analytics</a></li>
+<li><a href="#10-resilience">Resilience</a></li>
+<li><a href="#11-observability">Observability</a></li>
+<li><a href="#12-frontend">Frontend</a></li>
+<li><a href="#13-deployment">Deployment</a></li>
+<li><a href="#14-testing-and-evaluation">Testing and evaluation</a></li>
+<li><a href="#15-limitations-and-future-work">Limitations and future work</a></li>
+<li><a href="#16-conclusion">Conclusion</a></li>
+<li><a href="#17-use-of-ai-tools">Use of AI tools</a></li>
+<li><a href="#18-references">References</a></li>
+</ol>
+<p>This report gives the reasons and results. Complete tables, commands and all 22 diagrams are in the linked documents.</p>
+<h2 id="1-summary">1. Summary</h2>
+<p>A driver arrives at a public charger and the connector does not lock. UrbanFix lets that person report the fault with a photo. Reports about the same fault become one incident, a moderator checks it, the charger's operator assigns a team, and the person who reported it can follow the repair.</p>
+<p>UrbanFix is a web application made of seven Spring Boot services, with PostgreSQL, Eureka, an API Gateway and OpenFeign. It has five user roles, seven incident states and one specialization module, <em>Prioritization and analytics</em>. Docker Compose starts the complete system in twelve containers, with two replicas of the Assets service and with Prometheus, Grafana and Zipkin.</p>
+<p>On the final build, 51 Java tests passed, the Postman collection passed 58 assertions, and the complete workflow passed against the running system. The workflow passed only at the third attempt, because the first requests after a cold start were too slow on my computer. Section 14 describes this and the short errors that occur when a replica stops.</p>
+<h2 id="2-problem-and-objectives">2. Problem and objectives</h2>
+<h3 id="21-the-problem">2.1 The problem</h3>
+<p>A broken charger is easy to notice and difficult to report. The driver may not know which company is responsible. The company may receive ten messages about one fault, or none. Nobody outside the company knows whether a repair is planned. FixMyStreet solves part of this for streets, and PlugShare shows the status of chargers. The assignment asks for one process from the report to the closed repair.</p>
+<h3 id="22-objectives">2.2 Objectives</h3>
+<p>I set these objectives from the assignment:</p>
+<ol>
+<li>Let citizens report a fault on a registered charger with type, severity, position and photos.</li>
+<li>Join reports about the same fault so that a team receives one job.</li>
+<li>Give each role only the actions it needs, and record who did what and when.</li>
+<li>Help operators to decide what to repair first, with a score they can understand.</li>
+<li>Build this from independent services that can be found, replicated, monitored and started with Docker Compose.</li>
+</ol>
+<h3 id="23-scope">2.3 Scope</h3>
+<p>The project covers one asset category, EV chargers. Categories and fault types are data, so others can be added, but the charger form has fields such as connector and power that do not fit a street lamp.</p>
+<p>UrbanFix does not communicate with chargers. A charger without a marker has no open report; it was not tested by the system. All demonstration data is fictional.</p>
+<h2 id="3-requirements-and-compliance">3. Requirements and compliance</h2>
+<p>The <a href="requirements-traceability.html">traceability document</a> lists every requirement with its page, code, evidence and status. All mandatory functional requirements are implemented and were checked on the final build.</p>
+<p>Three points need an explanation:</p>
+<ul>
+<li><strong>Fewer services than suggested.</strong> Location, notifications and administration are functions inside other services. The assignment presents its list as a suggestion.</li>
+<li><strong>Gateway position.</strong> The assignment says both that the Gateway is the entry point and that a gateway could be behind the front-end. I used the first option.</li>
+<li><strong>Cloud deployment.</strong> The system is built from containers and configured through environment variables, but I ran it only on one computer. I therefore describe this requirement as verified in part.</li>
+</ul>
+<p>A written report and UML diagrams are not required by the assignment. They are additional material.</p>
+<h2 id="4-architecture">4. Architecture</h2>
+<h3 id="41-services">4.1 Services</h3>
+<p><a href="diagrams/D02-architecture.svg"><img src="diagrams/D02-architecture.svg" alt="Overall architecture" /></a></p>
+<p><em>Figure 1. Overall architecture (diagram D02, UML-inspired flowchart).</em></p>
+<p>The assignment requires independent services. For an application of this size, one program would be simpler: a method call cannot be lost, and one transaction could save a report with its photos. The services bring enforced data ownership, separate failures and a catalogue that can be replicated alone. They cost memory, network errors and the code that handles them. The <a href="architecture.html#microservices-or-one-application">architecture document</a> compares both.</p>
+<p>The system is divided by the data each part owns:</p>
+<ul>
+<li><strong>Identity</strong> knows accounts, roles and passwords.</li>
+<li><strong>Assets</strong> knows chargers, categories and fault types.</li>
+<li><strong>Incidents</strong> knows reports, incidents, history, complaints, notifications and priorities.</li>
+<li><strong>Photos</strong> stores and checks images.</li>
+<li><strong>Frontend</strong> creates the web pages and owns no business data.</li>
+<li><strong>Gateway</strong> is the public address, and <strong>Discovery</strong> is the Eureka registry.</li>
+</ul>
+<p>One question explains the boundaries: which data must change together? A status change, its history entry and its notifications must all be saved or all fail. They are therefore in one service and one transaction. If notifications were in another service, the state could change without the message, and I would need a message broker or a repair process to correct it.</p>
+<p>The result is that Incidents is larger than the others. I accept this because it contains the main process of the application.</p>
+<h3 id="42-communication">4.2 Communication</h3>
+<p>Services call each other with REST through OpenFeign interfaces. A client asks for a service name, Eureka returns the registered instances, and Spring Cloud LoadBalancer selects one. All calls are synchronous.</p>
+<p><a href="diagrams/D04-service-communication.svg"><img src="diagrams/D04-service-communication.svg" alt="Service communication" /></a></p>
+<p><em>Figure 2. Routes and OpenFeign calls (diagram D04, flowchart).</em></p>
+<p>Synchronous calls are easy to follow in a trace and give the user an immediate answer. Their weakness is that a request needs all services in its path. Saving a report needs Incidents, Identity, Assets and Photos at the same time. The <a href="architecture.html#how-the-parts-work-together">architecture document</a> follows one call through Feign, the circuit breaker, the load balancer and Eureka, and lists what still works when each service stops.</p>
+<h3 id="43-two-replicas-of-assets">4.3 Two replicas of Assets</h3>
+<p>The assignment requires one replicated service. Assets is a good candidate: it is read often, it has no session, and both replicas share one database, so it does not matter which one answers. Frontend would be more difficult, because it keeps the browser session in memory.</p>
+<h2 id="5-technology-choices">5. Technology choices</h2>
+<p>The course technologies define most of the stack: Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4, Spring Security, Thymeleaf and Docker Compose. The main choices that the course left open are:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Reason</th>
+<th>Main alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL 17 for all services</td>
+<td>Transactions, locks, views and binary data in one product</td>
+<td>A document database for photos</td>
+</tr>
+<tr>
+<td>Photos in the database</td>
+<td>One backup contains everything, no extra container</td>
+<td>Object storage</td>
+</tr>
+<tr>
+<td>JdbcClient next to JPA</td>
+<td>Grouping and statistics are clearer in SQL</td>
+<td>Only JPA</td>
+</tr>
+<tr>
+<td>Flyway</td>
+<td>Existing data must survive schema changes</td>
+<td>Letting Hibernate change tables</td>
+</tr>
+<tr>
+<td>Leaflet with OpenStreetMap</td>
+<td>No API key</td>
+<td>Commercial maps</td>
+</tr>
+<tr>
+<td>Docker Compose</td>
+<td>One laptop and one command</td>
+<td>Kubernetes</td>
+</tr>
+</tbody>
+</table></div>
+<p>A message broker, Redis and a JavaScript framework are not used. Each would add something to explain and maintain without solving a problem the project has now. The <a href="technology-stack.html">technology document</a> explains how each technology works here, its alternatives and its cost. It also separates reasons that were recorded during development from those written later as a justification.</p>
+<h2 id="6-data-design">6. Data design</h2>
+<p>Each business service has its own database and its own database user. One PostgreSQL server hosts all four, which saves memory but makes that server a single point of failure.</p>
+<p>A foreign key cannot connect two databases. When Incidents saves the identifier of a charger, PostgreSQL cannot check it. Incidents therefore asks Assets first, and then copies the charger's name, zone, category, operator and position into the incident. The copy has a second purpose: if the operator later renames the charger, old incidents still describe what was reported at that time.</p>
+<p>Important rules are protected by the database as well as by Java. For example, a unique constraint on citizen and submission key prevents a duplicate report even if two requests arrive at the same moment. The priority score is not stored. A view calculates it, because it changes with the age of the incident.</p>
+<h3 id="61-a-correction-in-the-model">6.1 A correction in the model</h3>
+<p>The first version of an incident had one position: the one sent by the first reporter. During testing, a report about a charger in Castelo Branco was sent from very far away. The incident appeared at that distant place, the map zoomed out to show both, and the grouping rule compared the wrong points.</p>
+<p>The mistake was in the model, not in the map. The position of a <em>report</em> says where the person was. The position of an <em>incident</em> should say where the charger is. Migration V7 added the charger's position as separate columns and kept the original values. Maps, proximity search, analytics and grouping now use the charger's position. I tested the migration on a restored copy before applying it to the demonstration database.</p>
+<p>The four entity-relationship diagrams and the migration history are in the <a href="database-design.html">database document</a>.</p>
+<h2 id="7-security">7. Security</h2>
+<p>There are two ways to use UrbanFix, and each needs a different protection.</p>
+<p><strong>In the browser</strong>, the user signs in with a form. Frontend receives a token from Identity and keeps it in the server-side session. The browser has only a session cookie that JavaScript cannot read. Forms have CSRF protection.</p>
+<p><strong>Through the REST API</strong>, the client sends a signed token (JWT) with each request.</p>
+<p><a href="diagrams/D12-rest-request.svg"><img src="diagrams/D12-rest-request.svg" alt="Authorization of a REST request" /></a></p>
+<p><em>Figure 3. Authorization of a REST request (diagram D12, UML sequence diagram).</em></p>
+<p>A JWT can normally be checked by any service that has the key. I did not do this. Only Identity has the key, and the other services ask Identity about every token. The reason is suspension: the administrator must be able to block an abusive user immediately, and a token that is checked only by its signature would work until it expires. The cost is one more internal call per request, and a complete stop of protected functions when Identity is down.</p>
+<p>Passwords are stored with BCrypt. Roles are checked in each service, and then ownership: an operator receives only incidents on their own chargers. Photos cannot be reached from the Gateway; Incidents checks the user's right to see each image first. Images are checked by content, limited in size and pixels, and encoded again, which also removes camera data such as GPS position.</p>
+<p>Reports contain the position of a person. Other citizens do not receive it, and maps show the charger instead. The main missing protections are a limit on login attempts and encryption between services. They are listed in the <a href="security.html#known-limitations">security document</a>.</p>
+<h2 id="8-incident-workflow-and-grouping">8. Incident workflow and grouping</h2>
+<h3 id="81-grouping">8.1 Grouping</h3>
+<p>A new report joins an existing incident when all these conditions are true:</p>
+<ul>
+<li>same operator, category and fault type;</li>
+<li>same charger, or chargers at most 25 metres apart;</li>
+<li>the incident was created in the last 24 hours;</li>
+<li>the incident is still active and not hidden.</li>
+</ul>
+<p>Otherwise, a new incident is created. The distance and the time are configuration values.</p>
+<p>The difficult part is two people reporting at the same second. Both requests could look for an incident, find nothing and create one each. UrbanFix takes a PostgreSQL advisory lock on the operator, category and fault type before searching. The second request waits, then finds the incident of the first. An integration test sends simultaneous reports to check it.</p>
+<p>Retries are the second problem. A phone can lose its connection after the server has saved the report. Each form has a submission key, and the same key with the same content returns the original result. The same key with different content returns a conflict.</p>
+<h3 id="82-workflow">8.2 Workflow</h3>
+<p><a href="diagrams/D18-incident-lifecycle.svg"><img src="diagrams/D18-incident-lifecycle.svg" alt="Incident lifecycle" /></a></p>
+<p><em>Figure 4. Incident states (diagram D18, UML state machine diagram).</em></p>
+<p>Each change is allowed only from certain states and only for one role. The operator cannot close an incident that the team has not resolved, and the team cannot choose its own work. This separation means that at least three people normally take part in a repair: one checks that the fault is real, one gives the work, one does it.</p>
+<p>Every change writes the previous state, the new state, the person, the reason and the time. This is a normal history table and not event sourcing: the current state is stored in the incident and is not rebuilt from the history.</p>
+<p>A moderator can reject individual reports. If no valid report remains, the incident is rejected automatically. Citizens can complain about a decision, and the answer arrives as a notification inside the application.</p>
+<p>The complete rules and sequence diagrams are in the <a href="business-logic.html">business logic document</a>.</p>
+<h2 id="9-module-d-prioritization-and-analytics">9. Module D: prioritization and analytics</h2>
+<p>An operator with twenty open faults needs an order. Module D fits UrbanFix because the order can be explained to the operator, and because it uses the data that the other functions already produce.</p>
+<pre><code class="language-text">priority = 20 × highest severity (1, 2 or 3)
+         +  2 × number of reports that are not rejected
+         +  1 × complete days since creation
+         + zone weight
+</code></pre>
+<p><strong>Example.</strong> Three people report a damaged socket in a zone with weight 5, and one of them chooses HIGH. On the first day, the score is 60 + 6 + 0 + 5 = <strong>71</strong>. After two days it is <strong>73</strong>. If a moderator rejects the only HIGH report, the severity becomes MEDIUM and the score is 40 + 4 + 2 + 5 = <strong>51</strong>.</p>
+<p>The main decisions were:</p>
+<ul>
+<li><strong>Highest severity, not average.</strong> One person may have seen a danger that others did not notice.</li>
+<li><strong>Reports wait in the score before moderation.</strong> A serious fault should be visible at once. The disadvantage is that a false report has influence until it is checked.</li>
+<li><strong>Several reports from one person count.</strong> The assignment uses the number of reports, and a second report may have new evidence. Staff see a &quot;Repeat report&quot; label, and the moderator can reject it. I consider this a compromise, not a complete answer to abuse.</li>
+<li><strong>The operator sees the four parts of the score.</strong> A number without an explanation would be difficult to trust.</li>
+</ul>
+<p>Administrators can change the weights. Before saving, a simulator compares the current and proposed ranking. The simulator and the real queue use the same SQL function, so the preview cannot show a result that the queue would not.</p>
+<p><img src="screenshots/preview-priority-simulator.png" alt="Priority simulator" /></p>
+<p><em>Figure 5. Priority simulator (mock-data UI preview).</em></p>
+<p>The analytics page shows totals, daily activity, distributions, resolution time, repeated faults and a heat map for a chosen period. Grafana has a separate business dashboard with the ranking, states, mean resolution time and number of active incidents.</p>
+<p>The weights 20, 2 and 1 are my own choice. They give a reasonable order for the demonstration data, but I did not test them with real operators.</p>
+<h2 id="10-resilience">10. Resilience</h2>
+<p>In a distributed application, a call can be slow, fail, or succeed without the answer arriving. UrbanFix uses four protections:</p>
+<ol>
+<li><strong>Timeouts</strong> on every Feign call.</li>
+<li><strong>Circuit breakers</strong> that stop calling a service after repeated failures and try again after some seconds.</li>
+<li><strong>Fallbacks that fail closed.</strong> If UrbanFix cannot check a permission, it answers 503. It never assumes that the user is allowed.</li>
+<li><strong>Safe retries</strong> through submission keys.</li>
+</ol>
+<p>A 4xx answer does not count as a failure in the circuit breaker, because the called service worked correctly.</p>
+<p>Two Assets replicas do not mean that nobody notices a failure. In my measurements, 3 of 182 requests failed after a graceful stop, and between 4 and 7 failed after an abrupt crash. The last of these failures came 32 to 52 seconds after the crash. Eureka must first notice that the replica is gone, and the clients must then refresh their list. The Gateway does not repeat a failed request. The sequence is in <a href="architecture.html#losing-one-assets-replica">diagram D16</a>.</p>
+<h2 id="11-observability">11. Observability</h2>
+<p>Each service publishes health and metrics through Actuator. Prometheus collects them every 10 seconds and sees the two Assets replicas as separate targets. Grafana shows four technical panels: request rate, server errors, heap memory and 95th-percentile response time. Zipkin shows one request across several services.</p>
+<p>Traces were useful during development, not only for the demonstration. When the first report of a cold system took about 31 seconds, the trace showed the time spent in Incidents, Assets and Photos, and the logs showed long garbage collection pauses.</p>
+<p>The administrator also sees the state of the services inside UrbanFix.</p>
+<p><img src="screenshots/real-admin-degraded.png" alt="Administrator overview with one replica stopped" /></p>
+<p><em>Figure 6. Service status after stopping one Assets replica (real full deployment).</em></p>
+<p>This page combines Eureka, readiness checks and Prometheus. It continues to work when Prometheus does not answer, because a monitoring failure should not look like an application failure.</p>
+<h2 id="12-frontend">12. Frontend</h2>
+<p>The pages are Spring MVC controllers with Thymeleaf templates. Bootstrap gives the basic form styles, and my own CSS adds layout, light and dark themes and small screens. JavaScript is used for the map, the trend chart and photo previews. I do not use a JavaScript framework.</p>
+<p>Each role has its own overview, so the first page after signing in answers the question &quot;what should I do next?&quot;.</p>
+<p><img src="screenshots/preview-dashboard-operator.png" alt="Operator overview" /></p>
+<p><em>Figure 7. Operator overview (mock-data UI preview).</em></p>
+<p><img src="screenshots/preview-chargers-light.png" alt="Charger search" /></p>
+<p><em>Figure 8. Charger search with list and map (mock-data UI preview).</em></p>
+<p>The map is never the only way to get information. The same results are in a list, analytics has a table of locations, and the trend chart has a table of daily values. This helps keyboard and screen reader users, and everybody when the map tiles do not load. I checked keyboard use and contrast in selected pages, but I did not complete an accessibility audit.</p>
+<p>To design pages without starting twelve containers, I made a preview that runs only Frontend with fictional data. Its screenshots are marked in this report. They show the interface, not the integration between services. The <a href="user-guide.html">user guide</a> covers all roles.</p>
+<h2 id="13-deployment">13. Deployment</h2>
+<p>One Dockerfile builds the seven applications, and one Compose file describes the twelve containers. A start script builds the images one after another, starts services in order and finally sends real requests through the Gateway. It reports &quot;ready&quot; only when these requests work. I added this check because healthy containers were not enough: for some seconds the services had not yet found each other, and the first requests failed.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th style="text-align:right">Containers</th>
+<th>Use</th>
+<th style="text-align:right">Observed memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI preview</td>
+<td style="text-align:right">0</td>
+<td>Page design</td>
+<td style="text-align:right">Not measured</td>
+</tr>
+<tr>
+<td>Lightweight</td>
+<td style="text-align:right">8</td>
+<td>Development with real data</td>
+<td style="text-align:right">2,329 MiB</td>
+</tr>
+<tr>
+<td>Full</td>
+<td style="text-align:right">12</td>
+<td>Demonstration</td>
+<td style="text-align:right">3,147 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>All ports are open only on the local computer. Data is kept in named volumes when the containers stop. The <a href="deployment.html">deployment guide</a> has the commands and problem solutions.</p>
+<h2 id="14-testing-and-evaluation">14. Testing and evaluation</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Result on the final build</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Java unit and integration tests</td>
+<td>51 passed</td>
+</tr>
+<tr>
+<td>Postman collection</td>
+<td>41 requests, 58 assertions passed</td>
+</tr>
+<tr>
+<td>Five-role workflow on the real system</td>
+<td>106 requests passed at the third attempt</td>
+</tr>
+<tr>
+<td>Browser checks on the real system</td>
+<td>11 of 11 passed</td>
+</tr>
+<tr>
+<td>Browser checks on the preview</td>
+<td>16 of 16 passed, fictional data</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are counts, not coverage. I did not measure the percentage of code that the tests execute.</p>
+<p>The database tests use a real PostgreSQL container. This was important for the locks and SQL functions, which an in-memory database would not reproduce.</p>
+<p><strong>The three attempts.</strong> In the first full-mode attempt, the system was not ready after 120 seconds. In the second, it was ready after 190.6 seconds, but the first report took about 31 seconds and the test client had stopped waiting at 20. The server still saved the report correctly. In the third, with the same containers, all requests passed and uploads took between 0.2 and 2.5 seconds. The computer was using 11 to 14 GB of swap during the slow period. I believe that missing memory was the cause, but one computer is not enough to prove it.</p>
+<p><strong>What I learned from testing.</strong> The most useful tests were the ones on the running system. The distant incident, the refused phone photos and the early &quot;ready&quot; message were all invisible to the unit tests that existed at that time. Each one now has an automated check.</p>
+<p>The measurements come from one laptop and few runs. They describe this demonstration and are not a performance benchmark. The <a href="testing-and-evaluation.html">testing document</a> contains all results, the dataset and the list of things I did not test.</p>
+<h2 id="15-limitations-and-future-work">15. Limitations and future work</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Limitation</th>
+<th>Consequence</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gateway does not retry</td>
+<td>A few errors while a replica stops</td>
+<td>Retry safe <code>GET</code> requests once</td>
+</tr>
+<tr>
+<td>PostgreSQL, Gateway, Identity and Frontend have one instance</td>
+<td>Each is a single point of failure</td>
+<td>Replicate, starting with a shared session store</td>
+</tr>
+<tr>
+<td>Repeated reports raise priority</td>
+<td>One person can influence the order until moderation</td>
+<td>Count each citizen once, or reduce the weight of repeats</td>
+</tr>
+<tr>
+<td>No login rate limit</td>
+<td>Password guessing is slowed only by BCrypt</td>
+<td>Limit attempts at the Gateway</td>
+</tr>
+<tr>
+<td>Remote calls inside the report transaction</td>
+<td>A slow service keeps a database connection busy</td>
+<td>Save photos before opening the transaction</td>
+</tr>
+<tr>
+<td>No step back from RESOLVED</td>
+<td>If a repair fails, a new report creates a new incident</td>
+<td>Add a reopen action with history</td>
+</tr>
+<tr>
+<td>Grouping window starts at creation</td>
+<td>A fault open for more than 24 hours can receive a second incident</td>
+<td>Ignore the window on the same charger while the incident is open</td>
+</tr>
+<tr>
+<td>Team cannot be changed after assignment</td>
+<td>The operator must ask the moderator to reject the incident, and the fault must be reported again</td>
+<td>Add a reassignment action with history</td>
+</tr>
+<tr>
+<td>Photos in PostgreSQL</td>
+<td>The database grows quickly</td>
+<td>Object storage</td>
+</tr>
+<tr>
+<td>Notifications only inside the application</td>
+<td>Users must sign in to see them</td>
+<td>Email, perhaps through a message broker</td>
+</tr>
+<tr>
+<td>Weights not calibrated</td>
+<td>The order may not match real priorities</td>
+<td>Evaluate with operators</td>
+</tr>
+<tr>
+<td>No cloud, HTTPS or load test</td>
+<td>Behaviour with many users is unknown</td>
+<td>Deploy to a test server and measure</td>
+</tr>
+</tbody>
+</table></div>
+<p>Also left out were a separate page for pending reports, workload per team, statistics by connector type and a complete accessibility audit.</p>
+<h2 id="16-conclusion">16. Conclusion</h2>
+<p>UrbanFix covers the process that the assignment describes, from a citizen's photo to a closed repair, with five roles and an explainable order of work. The distributed parts are visible in practice: services find each other through Eureka, one service has two replicas, and failures can be followed in metrics and traces.</p>
+<p>The main lesson was that dividing an application creates new questions. Who may trust a token? What happens if a photo is saved and the report is not? When is the system really ready? Each answer has a cost, and I tried to choose the cost that a small project can accept and explain.</p>
+<p>The system is suitable for a demonstration. Before real use it would need a server deployment with HTTPS, fewer single points of failure, limits against abuse, and an evaluation with real operators and citizens.</p>
+<h2 id="17-use-of-ai-tools">17. Use of AI tools</h2>
+<p>I used two AI coding assistants, OpenAI Codex and Anthropic Claude Code, during this project. They helped to write and change source code, review the project against the assignment, create and run tests, investigate errors, and prepare this documentation and its diagrams. A substantial part of the code and text was therefore produced with their help.</p>
+<p><code>[TO COMPLETE BY THE STUDENT: which parts you decided, reviewed, changed or tested yourself.]</code></p>
+<p>I did not find a rule about AI tools in the assignment or in the course notes I could open.</p>
+<h2 id="18-references">18. References</h2>
+<p><strong>Course material</strong></p>
+<ol>
+<li>A. Fonte, <em>Platform for reporting problems in urban assets: Applied Development Project</em>, Distributed Applications, 20 November 2026.</li>
+<li>Course notes on HackMD: <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/ryRuna-Rfg">Spring Security</a>, <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/rJR8E5J0zg">MVC security</a>, <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/HJUQbcJ0Ge">REST security</a>, <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/HJ4PaM7xQx">JWT</a>, <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/rkt5QZF0fg">Spring Cloud</a>, <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/B1eckOickml">Docker</a>. The note on <a href="https://hackmd.io/@pYLgA0HxQpqHUWYOtjm5DQ/BJGVom0Azg">Spring Boot</a> was empty when I opened it and is not used as a source.</li>
+</ol>
+<p><strong>Official documentation</strong></p>
+<ol start="3">
+<li><a href="https://docs.spring.io/spring-boot/reference/index.html">Spring Boot reference</a> and <a href="https://docs.spring.io/spring-boot/reference/actuator/index.html">Actuator</a></li>
+<li><a href="https://docs.spring.io/spring-cloud-gateway/reference/index.html">Spring Cloud Gateway</a>, <a href="https://docs.spring.io/spring-cloud-netflix/reference/index.html">Netflix Eureka</a>, <a href="https://docs.spring.io/spring-cloud-openfeign/reference/index.html">OpenFeign</a>, <a href="https://docs.spring.io/spring-cloud-circuitbreaker/reference/index.html">Circuit Breaker</a></li>
+<li><a href="https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/opaque-token.html">Spring Security: opaque tokens</a> and <a href="https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html">CSRF</a></li>
+<li><a href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j circuit breaker</a></li>
+<li><a href="https://www.postgresql.org/docs/17/explicit-locking.html">PostgreSQL 17: explicit locking</a></li>
+<li><a href="https://documentation.red-gate.com/flyway">Flyway</a>, <a href="https://java.testcontainers.org/modules/databases/postgres/">Testcontainers for PostgreSQL</a></li>
+<li><a href="https://www.thymeleaf.org/documentation.html">Thymeleaf</a>, <a href="https://getbootstrap.com/docs/5.3/getting-started/introduction/">Bootstrap 5.3</a>, <a href="https://leafletjs.com/reference.html">Leaflet</a></li>
+<li><a href="https://www.openstreetmap.org/copyright">OpenStreetMap copyright</a> and <a href="https://operations.osmfoundation.org/policies/tiles/">tile usage policy</a></li>
+<li><a href="https://docs.docker.com/compose/">Docker Compose</a>, <a href="https://prometheus.io/docs/introduction/overview/">Prometheus</a>, <a href="https://grafana.com/docs/grafana/latest/">Grafana</a>, <a href="https://zipkin.io/">Zipkin</a>, <a href="https://docs.micrometer.io/tracing/reference/">Micrometer Tracing</a></li>
+<li><a href="https://springdoc.org/">springdoc-openapi</a>, <a href="https://learning.postman.com/docs/collections/using-newman-cli/command-line-integration-with-newman/">Newman</a>, <a href="https://mermaid.js.org/">Mermaid</a></li>
+</ol>
+<p><strong>Standards and background</strong></p>
+<ol start="13">
+<li><a href="https://datatracker.ietf.org/doc/html/rfc7519">RFC 7519, JSON Web Token</a>, <a href="https://datatracker.ietf.org/doc/html/rfc7662">RFC 7662, Token Introspection</a>, <a href="https://datatracker.ietf.org/doc/html/rfc9110">RFC 9110, HTTP Semantics</a></li>
+<li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage</a> and <a href="https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html">File Upload</a> cheat sheets</li>
+<li>J. Lewis and M. Fowler, <a href="https://martinfowler.com/articles/microservices.html">Microservices</a>, 2014; M. Fowler, <a href="https://martinfowler.com/bliki/CircuitBreaker.html">CircuitBreaker</a>, 2014</li>
+</ol>
+</main>
+</body>
+</html>

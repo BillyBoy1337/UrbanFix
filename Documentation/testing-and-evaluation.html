@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix testing and evaluation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-testing-and-evaluation">UrbanFix testing and evaluation</h1>
+<p>The final build passed all of its checks, but not on the first attempt, and the failed attempts taught me the most about the system. This document reports both.</p>
+<ul>
+<li><a href="#how-to-read-the-numbers">How to read the numbers</a></li>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#testing-strategy">Testing strategy</a></li>
+<li><a href="#automated-java-tests">Automated Java tests</a></li>
+<li><a href="#checks-on-the-running-system">Checks on the running system</a></li>
+<li><a href="#the-three-attempts-in-full-mode">The three attempts in full mode</a></li>
+<li><a href="#failover-and-recovery">Failover and recovery</a></li>
+<li><a href="#performance-and-memory">Performance and memory</a></li>
+<li><a href="#dataset">Dataset</a></li>
+<li><a href="#problems-found-by-testing">Problems found by testing</a></li>
+<li><a href="#what-was-not-tested">What was not tested</a></li>
+</ul>
+<h2 id="how-to-read-the-numbers">How to read the numbers</h2>
+<ul>
+<li><strong>Counts are not coverage.</strong> &quot;51 tests passed&quot; says how many tests ran, not how much of the code they exercise. I did not measure line or branch coverage.</li>
+<li><strong>Measurements are observations.</strong> They come from one laptop, in most cases from one run. They are not a benchmark.</li>
+<li><strong>The UI preview is not integration evidence.</strong> It uses fictional data inside Frontend. Only checks marked <em>real</em> used all services and PostgreSQL.</li>
+<li>The raw logs and the <code>smoke-*</code> scripts stay in the development repository and are not part of the submission. The Java tests and the Postman collection are in the source archive.</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Type</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>./mvnw verify</code></td>
+<td>Unit and integration</td>
+<td>51 tests passed, 0 failed</td>
+</tr>
+<tr>
+<td>Same build from a source archive without Git</td>
+<td>Unit and integration</td>
+<td>51 passed; Frontend image built</td>
+</tr>
+<tr>
+<td>Postman collection with Newman</td>
+<td>API, real system</td>
+<td>41 requests, 58 assertions, 0 failed</td>
+</tr>
+<tr>
+<td><code>smoke-workflow.py</code></td>
+<td>End to end, real system</td>
+<td>106 requests passed on the third attempt</td>
+</tr>
+<tr>
+<td>Browser checks in Chrome</td>
+<td>Browser, real system</td>
+<td>11 of 11 passed</td>
+</tr>
+<tr>
+<td>Browser checks on the UI preview</td>
+<td>Browser, fictional data</td>
+<td>16 of 16 passed</td>
+</tr>
+<tr>
+<td>Identity outage, replica loss, PostgreSQL recreation</td>
+<td>Recovery, real system</td>
+<td>Passed, with the limits described below</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="testing-strategy">Testing strategy</h2>
+<p>Each kind of check finds a different kind of mistake. The cheap ones run often, and the expensive ones run before a release:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Finds</th>
+<th>Cannot find</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unit and page tests</td>
+<td>Wrong rule, wrong message, broken template</td>
+<td>Errors between services</td>
+<td>Seconds</td>
+</tr>
+<tr>
+<td>Integration tests with PostgreSQL</td>
+<td>Wrong SQL, missing lock, failed migration</td>
+<td>Network, discovery, security between real services</td>
+<td>Minutes, needs Docker</td>
+</tr>
+<tr>
+<td>Workflow scripts and Postman</td>
+<td>Wrong contract, role, or configuration between services</td>
+<td>How a page looks</td>
+<td>Needs the running system</td>
+</tr>
+<tr>
+<td>Recovery tests</td>
+<td>What happens when a part stops</td>
+<td>Problems under heavy load</td>
+<td>Stops containers</td>
+</tr>
+<tr>
+<td>Browser checks</td>
+<td>Map, location, photo selection, colours</td>
+<td>Opinion of real users</td>
+<td>Needs the running system</td>
+</tr>
+<tr>
+<td>UI preview</td>
+<td>Layout for every role</td>
+<td>Anything real</td>
+<td>No Docker</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why most Java tests are integration tests.</strong> The important rules are SQL statements: grouping, locks, the score, what a citizen may see. A mocked database would only repeat what the test author expects. Other services are replaced by fixed answers in these tests, because their behaviour is checked later on the running system.</p>
+<p><strong>Why a separate compatibility test.</strong> Spring Boot 4 and Spring Cloud 2025.1 are recent. One small test starts the web server, security and OpenAPI together, so a version conflict appears there and not inside a business test.</p>
+<p><strong>Why scripts in Python.</strong> They behave like an external client: they know only addresses and answers, and cannot use Java classes by accident.</p>
+<p><strong>Lessons about the tests themselves.</strong> Some checks failed although the application was right. Two runs found active incidents from an earlier run, and new reports joined them, which is correct behaviour. A workflow test therefore needs clean data, or must finish its own incidents. One browser check waited too short a time. I changed the test only after understanding why it failed.</p>
+<h2 id="automated-java-tests">Automated Java tests</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th style="text-align:right">Tests</th>
+<th>What they check</th>
+<th>Kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compatibility</td>
+<td style="text-align:right">1</td>
+<td>Java 21, Spring Boot, security and OpenAPI start together</td>
+<td>Integration</td>
+</tr>
+<tr>
+<td>Frontend</td>
+<td style="text-align:right">20</td>
+<td>Login redirects, error pages, page rendering for each role, service status</td>
+<td>Unit and MVC</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td style="text-align:right">3</td>
+<td>Registration, suspension, password change, demo accounts</td>
+<td>Integration with PostgreSQL</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td style="text-align:right">4</td>
+<td>Search, filters, ownership, demo data</td>
+<td>Integration with PostgreSQL</td>
+</tr>
+<tr>
+<td>Incidents</td>
+<td style="text-align:right">17</td>
+<td>Grouping, workflow, priority, complaints, privacy, migrations</td>
+<td>Integration with PostgreSQL</td>
+</tr>
+<tr>
+<td>Photos</td>
+<td style="text-align:right">6</td>
+<td>Image limits and content; storage and orphans</td>
+<td>Unit and integration</td>
+</tr>
+</tbody>
+</table></div>
+<p>The database tests start a real PostgreSQL container with Testcontainers, so Docker must be running. An in-memory database such as H2 starts faster but would not be a fair test, because UrbanFix uses PostgreSQL features such as advisory locks, views and SQL functions.</p>
+<p>Examples that protect an important rule:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Simultaneous reports create one incident</td>
+<td><code>concurrentNearbyReportsGroupAndRetriesKeepTheOriginalReport</code></td>
+</tr>
+<tr>
+<td>Distance is measured from chargers</td>
+<td><code>radiusComparesChargerPositionsAndKeepsTheReportedPosition</code></td>
+</tr>
+<tr>
+<td>Preview uses the same formula as the queue</td>
+<td><code>previewUsesQueueFormulaWithoutSavingAndExcludesTerminalIncidents</code></td>
+</tr>
+<tr>
+<td>Citizens do not see other people's data</td>
+<td><code>citizensDoNotReceiveStaffAccountsOrOtherReportersDetails</code></td>
+</tr>
+<tr>
+<td>Migration V7 keeps old data</td>
+<td><code>upgradePreservesReportedCoordinatesPriorityAndNotifications</code></td>
+</tr>
+<tr>
+<td>A suspended user loses access at once</td>
+<td><code>publicSignupCreatesCitizenAndSuspensionRevokesExistingJwt</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="checks-on-the-running-system">Checks on the running system</h2>
+<p>The scripts send real HTTP requests through the Gateway. They cover login and logout for five roles, CSRF, photo upload, grouping, the seven states, complaints, notifications, statistics, Swagger, Prometheus, Grafana queries and Zipkin traces.</p>
+<p>The real browser check used Chrome and covered the map, popup colours in dark mode, photo upload with browser location, the administrator's service status with one replica stopped, and the analytics map.</p>
+<h2 id="the-three-attempts-in-full-mode">The three attempts in full mode</h2>
+<p>The last workflow check needed three attempts. No application code changed between them.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Attempt</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Cold start</td>
+<td>The system was not ready within the 120-second limit, so the workflow was not started</td>
+</tr>
+<tr>
+<td>2. Same containers</td>
+<td>Ready after 190.6 s. The workflow failed: the first report took about 31 s and the client had given up at 20 s. The server completed the report and returned 201</td>
+</tr>
+<tr>
+<td>3. Same containers</td>
+<td>Ready after 53.5 s. I rejected the incident left by attempt 2 through the normal moderator API. All 106 requests passed; uploads took 2.47, 0.36 and 0.18 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>During the slow period, the logs showed pauses for garbage collection of up to 23.5 s, and macOS was using about 11 to 14 GB of swap. This suggests that the computer did not have enough free memory. It is not a complete proof, because I did not repeat the test on another machine.</p>
+<p>Two things follow. The report was not lost or duplicated, even though the client gave up. And the first request after a cold start can be slow, so the demonstration should begin with a warm-up.</p>
+<p>Earlier runs also failed. Two workflow runs stopped because reports left by a previous run had joined the same incident. One browser check waited only 9 seconds for a page, and one report check in lightweight mode timed out. I corrected the test, or repeated it on clean data, before accepting the result.</p>
+<h2 id="failover-and-recovery">Failover and recovery</h2>
+<p>A client requested the charger list continuously while one Assets replica was stopped.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Failed requests</th>
+<th>Last failure</th>
+<th>Explanation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Graceful stop</td>
+<td>3 of 182</td>
+<td>5.1 s after the stop</td>
+<td>The replica leaves Eureka at once, but clients keep the old list for some seconds</td>
+</tr>
+<tr>
+<td>Abrupt crash, several runs</td>
+<td>4 to 7 per run</td>
+<td>32 to 52 s</td>
+<td>Eureka must wait for the 15-second lease, then the caches refresh</td>
+</tr>
+</tbody>
+</table></div>
+<p>I also tried a 30-second lease. The last failure then came after 63 s, so I kept 15 s.</p>
+<p>The <a href="architecture.html#losing-one-assets-replica">architecture document</a> explains why a crash takes longer than its lease.</p>
+<p>Both replicas returned to service without other action after a restart. The failover works, but it is not free of errors: the Gateway does not retry. Adding a retry for <code>GET</code> requests is a sensible next step.</p>
+<p>With Identity stopped, protected pages and API requests returned 503, and the circuit breaker in Incidents opened. After Identity returned, the original session and token worked again. After the PostgreSQL container was recreated, the closed incident, its history and its photo were identical.</p>
+<h2 id="performance-and-memory">Performance and memory</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Memory of all containers, full mode</td>
+<td>3,147 MiB</td>
+</tr>
+<tr>
+<td>Memory of all containers, lightweight mode</td>
+<td>2,329 MiB (about 26% less)</td>
+</tr>
+<tr>
+<td>Start check, lightweight</td>
+<td>12 to 30 s</td>
+</tr>
+<tr>
+<td>Start check, full</td>
+<td>30 to 107 s in most runs, 190.6 s in the worst completed run</td>
+</tr>
+<tr>
+<td>Three 12-megapixel photos in one report</td>
+<td>3.9 s and 14.2 s in two runs</td>
+</tr>
+</tbody>
+</table></div>
+<p>The same measurement was made four times during development:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th style="text-align:right">Full mode</th>
+<th style="text-align:right">Lightweight mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12 December, before the enhancements</td>
+<td style="text-align:right">3,966 MiB</td>
+<td style="text-align:right">Did not exist</td>
+</tr>
+<tr>
+<td>Version 2, after them</td>
+<td style="text-align:right">3,829 MiB</td>
+<td style="text-align:right">2,511 MiB</td>
+</tr>
+<tr>
+<td>16 December, new dashboards</td>
+<td style="text-align:right">3,761 MiB</td>
+<td style="text-align:right">2,707 MiB</td>
+</tr>
+<tr>
+<td>17 December, final build</td>
+<td style="text-align:right">3,147 MiB</td>
+<td style="text-align:right">2,329 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each value is a single sample. The final build also uses a smaller initial heap and another garbage collector, which probably explains part of the last step, but I did not measure that change alone. In all three builds that have both modes, lightweight mode used about 26% to 34% less.</p>
+<h2 id="dataset">Dataset</h2>
+<p>The demonstration data is fictional: 36 chargers in five zones, 96 incidents (18 active), 128 reports, 12 complaints and 197 photos. A script creates it with fixed identifiers, so a second run adds nothing. It is large enough to show pagination, trends and rankings. It is too small to say how the system behaves with a whole city.</p>
+<p>The fault distribution and dates were chosen for the demonstration. The analytics pages therefore show how the feature works, not facts about Castelo Branco.</p>
+<h2 id="problems-found-by-testing">Problems found by testing</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Correction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An incident appeared at the reporter's position, far from its charger</td>
+<td>Store the charger's position separately and use it for maps and grouping</td>
+</tr>
+<tr>
+<td>Photos from a 12-megapixel phone were refused</td>
+<td>Raise the pixel limit and decode one image at a time to limit memory</td>
+</tr>
+<tr>
+<td>The start script said &quot;ready&quot; before requests worked</td>
+<td>Check real requests through the Gateway first</td>
+</tr>
+<tr>
+<td>Other citizens received staff identifiers and reporter positions in the API</td>
+<td>Remove them from responses to citizens</td>
+</tr>
+<tr>
+<td>A complaint was decided but the citizen was not told</td>
+<td>Add an outcome notification</td>
+</tr>
+<tr>
+<td>The form required a resolution photo, which the assignment calls optional</td>
+<td>Make it optional</td>
+</tr>
+<tr>
+<td>A source archive did not compile because preview sources were missing</td>
+<td>Include them in the archive and build from it as a test</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="what-was-not-tested">What was not tested</h2>
+<ul>
+<li>Load from many simultaneous users, and data volumes larger than the demonstration.</li>
+<li>Deployment on a server, with HTTPS, or on Kubernetes.</li>
+<li>Browsers other than Chrome, and real mobile devices. Mobile checks used small viewports.</li>
+<li>A complete accessibility audit with a screen reader.</li>
+<li>An independent security test.</li>
+<li>Grouping and priority with real operators or citizens.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanFix security</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">UrbanFix documentation</a></nav>
+<main>
+<h1 id="urbanfix-security">UrbanFix security</h1>
+<p>This document explains how users sign in, how each service checks a request, and which protections are still missing. The main idea is short: only Identity knows who a token belongs to, so every other service asks it.</p>
+<ul>
+<li><a href="#accounts-and-passwords">Accounts and passwords</a></li>
+<li><a href="#browser-login">Browser login</a></li>
+<li><a href="#rest-requests">REST requests</a></li>
+<li><a href="#why-services-ask-identity">Why services ask Identity</a></li>
+<li><a href="#why-the-browser-and-the-api-are-protected-differently">Why the browser and the API are protected differently</a></li>
+<li><a href="#roles-and-ownership">Roles and ownership</a></li>
+<li><a href="#photos-and-internal-calls">Photos and internal calls</a></li>
+<li><a href="#privacy">Privacy</a></li>
+<li><a href="#secrets">Secrets</a></li>
+<li><a href="#known-limitations">Known limitations</a></li>
+</ul>
+<h2 id="accounts-and-passwords">Accounts and passwords</h2>
+<ul>
+<li>Public registration always creates a <code>CITIZEN</code>. Only an administrator can give another role.</li>
+<li>Passwords need 12 to 72 characters and at most 72 bytes, which is the BCrypt limit. They are stored as BCrypt hashes with strength 12.</li>
+<li><strong>Why BCrypt.</strong> It is slow on purpose and adds a random salt. If the table is stolen, every guess costs time, and two equal passwords have different hashes. A fast hash such as SHA-256 is right for comparing photos and wrong for passwords. Argon2 also costs the attacker memory and is a good alternative, but needs an extra library.</li>
+<li>For an unknown email, Identity still compares the password with a dummy hash. Both cases take similar time and return the same message, so the login form does not reveal which emails exist.</li>
+<li>A technical team account must belong to one operator. A database <code>CHECK</code> enforces this as well.</li>
+</ul>
+<p>Source: <span title="identity/src/main/java/pt/urbanfix/identity/AccountService.java"><code>AccountService.java</code></span>, <span title="identity/src/main/resources/db/migration/V1__accounts.sql"><code>V1__accounts.sql</code></span>.</p>
+<h2 id="browser-login">Browser login</h2>
+<p>The browser never receives the JWT. Frontend stores it in the server-side session and gives the browser only a session cookie.</p>
+<p><a href="diagrams/D11-browser-login.svg"><img src="diagrams/D11-browser-login.svg" alt="Diagram D11-browser-login" /></a></p>
+<p><strong>Diagram D11. Browser login.</strong> UML sequence diagram. Gateway also forwards the last request. Sources: <span title="frontend/src/main/java/pt/urbanfix/frontend/BrowserSecurity.java"><code>BrowserSecurity.java</code></span>, <span title="frontend/src/main/java/pt/urbanfix/frontend/BrowserAuthenticationHandlers.java"><code>BrowserAuthenticationHandlers.java</code></span>, <span title="identity/src/main/java/pt/urbanfix/identity/AccountController.java"><code>AccountController.java</code></span>. <a href="diagrams/D11-browser-login.svg">SVG</a></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Protection</th>
+<th>Setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cookie</td>
+<td><code>URBANFIX_SESSION</code>, HttpOnly, SameSite=Lax. <code>Secure</code> when <code>URBANFIX_SECURE_COOKIES=true</code></td>
+</tr>
+<tr>
+<td>Session timeout</td>
+<td>30 minutes</td>
+</tr>
+<tr>
+<td>CSRF</td>
+<td>Enabled for every form that changes data</td>
+</tr>
+<tr>
+<td>Redirect after login</td>
+<td>Only a local path is accepted. A saved address on another site is ignored</td>
+</tr>
+<tr>
+<td>Every page request</td>
+<td><code>SessionGuard</code> asks Identity for the current profile. 401 ends the session; an outage returns 503 and keeps it</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="login-step-by-step">Login step by step</h3>
+<ol>
+<li>The citizen opens a protected page, for example the report form. Spring Security saves this address and shows <code>/login</code>.</li>
+<li>The form is sent with a CSRF token. <code>LoginProvider</code> in <code>BrowserSecurity</code> calls <code>POST /api/auth/login</code> on Identity.</li>
+<li><code>AccountService.authenticate</code> finds the account by lower-case email, compares the BCrypt hash, and refuses a suspended account. All three failures give the same 401.</li>
+<li>Identity signs a token that contains the account identifier, the token version and an expiry of 30 minutes. The role is <strong>not</strong> in the token, so a role change cannot leave an old role behind.</li>
+<li>Frontend stores the identifier, email and token as <code>SessionUser</code> in its session, and the browser receives only the cookie.</li>
+<li><code>roleAwareSuccess</code> sends the citizen to the saved address if it is a local path, otherwise to <code>/overview</code>.</li>
+</ol>
+<p>On the next page, <code>SessionGuard</code> reads the profile from Identity before the controller runs. When the controller calls Incidents, it sends the same token, and Incidents asks Identity again. Frontend has no special account of its own: every service call is made with the rights of the person, so a mistake in a page cannot give more access than that person has.</p>
+<p>If the password is wrong, the page says so. If Identity does not answer, the page says that sign-in is temporarily unavailable, so the user does not try other passwords for no reason.</p>
+<p>The token and the session both last 30 minutes, but they are not the same. The session is extended by activity and the token is not, so a user signs in again at most 30 minutes after the login.</p>
+<h2 id="rest-requests">REST requests</h2>
+<p>API clients sign in with <code>POST /api/auth/login</code> and send the token in the <code>Authorization</code> header.</p>
+<p><a href="diagrams/D12-rest-request.svg"><img src="diagrams/D12-rest-request.svg" alt="Diagram D12-rest-request" /></a></p>
+<p><strong>Diagram D12. REST request authorization.</strong> UML sequence diagram. Sources: <span title="shared/src/main/java/pt/urbanfix/shared/ServiceSecurity.java"><code>ServiceSecurity.java</code></span>, <span title="identity/src/main/java/pt/urbanfix/identity/IdentitySecurity.java"><code>IdentitySecurity.java</code></span>, <span title="shared/src/main/java/pt/urbanfix/shared/Actor.java"><code>Actor.java</code></span>. <a href="diagrams/D12-rest-request.svg">SVG</a></p>
+<p>Identity signs the JWT with HS256. The key has 32 random bytes, is created on first start and is stored only in the <code>identity</code> database. Assets and Incidents do not decode the token. They treat it as an opaque string and ask Identity about it, which Spring Security calls <em>opaque token introspection</em>.</p>
+<p>This has one important effect. The token contains a <code>ver</code> claim, and the account has a <code>token_version</code>. Changing the password, email or role, or suspending the account, makes old tokens stop working on the next request. With a token checked only by its signature, a suspended user could continue until it expired.</p>
+<h2 id="why-services-ask-identity">Why services ask Identity</h2>
+<p><strong>What was implemented.</strong> <code>ServiceSecurity</code> receives the token, calls <code>GET /internal/identity/session</code>, and builds the user from the answer. Assets and Incidents share this class.</p>
+<p><em>Recorded reason:</em> the README of the first release says &quot;Identity alone stores the JWT signing key. Services check the current token version and account status through an internal Feign endpoint, so suspension takes effect on existing browser sessions and bearer tokens&quot;. The assignment requires that users can be blocked.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Check the signature in each service</th>
+<th>Ask Identity (used)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Suspension or new role</td>
+<td>Works after the token expires</td>
+<td>Works on the next request</td>
+</tr>
+<tr>
+<td>Extra calls</td>
+<td>None</td>
+<td>One for each service request</td>
+</tr>
+<tr>
+<td>Identity is down</td>
+<td>Signed-in users continue</td>
+<td>Protected functions stop</td>
+</tr>
+<tr>
+<td>Who has the key</td>
+<td>Every service, or every service has a public key</td>
+<td>Only Identity</td>
+</tr>
+<tr>
+<td>Load</td>
+<td>Spread over all services</td>
+<td>Every request reaches Identity</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Trade-off.</strong> Identity becomes the most critical service. Its answer is short and reads one row, but it is needed everywhere. This is visible in the <a href="architecture.html#what-one-page-costs">cost of one page</a> and during an <a href="architecture.html#losing-identity">Identity outage</a>.</p>
+<p><strong>Alternatives.</strong> Very short tokens with a refresh token reduce the delay without removing it. A list of revoked tokens, shared by all services, needs another store. A cache of a few seconds in each service would remove most calls and delay a suspension by the same few seconds. It is the first change I would make under more load.</p>
+<p><strong>HS256 or RS256.</strong> With HS256 the same key signs and checks, which is acceptable because only Identity does both. If other services should check signatures alone, RS256 would be needed: they would receive a public key that cannot create tokens.</p>
+<h3 id="suspension-step-by-step">Suspension step by step</h3>
+<ol>
+<li>A moderator flags the author of an abusive report, and the administrator opens the flag list.</li>
+<li>The administrator suspends the account. <code>AccountService.suspension</code> sets <code>suspended</code> and adds one to <code>token_version</code> in the same transaction.</li>
+<li>The suspended person clicks something. <code>SessionGuard</code> asks Identity.</li>
+<li><code>activeAccount</code> sees the suspension and answers 401.</li>
+<li>Frontend ends the session and shows <code>/login?expired</code>. A REST client receives 401 from the service.</li>
+</ol>
+<p>Administrators cannot suspend or change themselves, so nobody can remove their own access by mistake. When the account is activated again, old tokens still fail, because the version has changed twice.</p>
+<h2 id="why-the-browser-and-the-api-are-protected-differently">Why the browser and the API are protected differently</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Browser pages</th>
+<th>REST API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Proof of identity</td>
+<td>Session cookie, sent by the browser automatically</td>
+<td><code>Authorization</code> header, added by the client on purpose</td>
+</tr>
+<tr>
+<td>State on the server</td>
+<td>Session in Frontend</td>
+<td>None</td>
+</tr>
+<tr>
+<td>CSRF protection</td>
+<td>Needed</td>
+<td>Not needed</td>
+</tr>
+<tr>
+<td>After an error</td>
+<td>Redirect to the login page</td>
+<td>Status code</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why CSRF matters only for cookies.</strong> Another website could contain a hidden form that sends a request to UrbanFix. The browser would add the UrbanFix cookie, and the request would look real. The hidden CSRF token in each UrbanFix form is unknown to the other site, so the request is refused. Browsers never add an <code>Authorization</code> header by themselves.</p>
+<p><strong>Why the token is not in the browser.</strong> A script injected into a page can read <code>localStorage</code>. It cannot read an HttpOnly cookie. The cost is that Frontend must remember sessions, which prevents a second Frontend instance without a shared session store.</p>
+<h2 id="roles-and-ownership">Roles and ownership</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th style="text-align:center">Citizen</th>
+<th style="text-align:center">Operator</th>
+<th style="text-align:center">Team</th>
+<th style="text-align:center">Moderator</th>
+<th style="text-align:center">Admin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Report a fault, confirm, complain</td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>Create and edit own chargers</td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>Assign and close own incidents</td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>Start and resolve assigned incidents</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>Accept or reject reports, validate or reject incidents</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>Decide complaints, flag a reporter</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center"></td>
+</tr>
+<tr>
+<td>View complaints</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center">✓</td>
+</tr>
+<tr>
+<td>Manage accounts, catalogue, weights, analytics, abuse flags, visibility</td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">✓</td>
+</tr>
+</tbody>
+</table></div>
+<p>The role alone is not enough. An operator sees only incidents on their own chargers, and a team sees only incidents assigned to it. The services enforce this in the SQL filter and in <span title="incidents/src/main/java/pt/urbanfix/incidents/IncidentAccess.java"><code>IncidentAccess.java</code></span>. Page rules in Frontend are a first barrier, but the service decides.</p>
+<p>There are three checks, from general to specific:</p>
+<ol>
+<li><strong>Address.</strong> <code>BrowserSecurity</code> allows <code>/admin/**</code> only for administrators, and similar rules for other areas.</li>
+<li><strong>Role.</strong> In Assets and Incidents, protected methods begin with <code>Actor.require(principal, …)</code> and the accepted roles. Identity has a similar check in <code>AccountService</code>.</li>
+<li><strong>Ownership.</strong> The SQL filter, <code>IncidentAccess.staff</code>, or the owner check in Assets compares the identifier of the user with the row.</li>
+</ol>
+<p>The third check is the one that is easy to forget. Without it, an operator could change the identifier in an address and read the incidents of a competitor. For lists it is part of the SQL, so the page count is also correct and reveals nothing.</p>
+<p>When a user asks to read an incident they may not see, the answer is 404, so the response does not confirm that it exists. Trying to change the state of another operator's incident returns 403.</p>
+<h2 id="photos-and-internal-calls">Photos and internal calls</h2>
+<p>Photos is not routed by the Gateway. Its endpoints need the header <code>X-UrbanFix-Internal</code> with a shared secret of at least 32 bytes, compared in constant time by <span title="shared/src/main/java/pt/urbanfix/shared/InternalAccess.java"><code>InternalAccess.java</code></span>. A user who wants an image asks Incidents, which first checks that this user may see the incident or the report.</p>
+<p>Uploaded files are checked by content, not by name:</p>
+<ol>
+<li>Only JPEG and PNG are accepted, at most 5 MB each.</li>
+<li>The size in pixels is read from the header before decoding: at most 16,777,216 pixels and 64 MiB decoded. This stops small files that expand to huge images.</li>
+<li>One image is decoded at a time. A request that waits more than 8 seconds for its turn gets 503.</li>
+<li>The image is encoded again, so extra data hidden in the original file is not kept. This also removes camera metadata such as GPS position.</li>
+</ol>
+<p>Source: <span title="photos/src/main/java/pt/urbanfix/photos/ImageValidation.java"><code>ImageValidation.java</code></span>.</p>
+<p><strong>Why these limits.</strong> A file name or content type is only a claim by the sender, so the file itself is read. A compressed file of 5 MB can describe an image that needs gigabytes of memory, so the size is read from the header <em>before</em> decoding. <em>Recorded reason</em> for decoding one image at a time, from the code: &quot;One decoded raster can use 64 MiB of the service's 384 MiB heap&quot;. The first version used a smaller pixel limit and refused photos from a 12-megapixel phone; the present limit accepts 12 and 16 megapixels.</p>
+<p><strong>Costs.</strong> Encoding a JPEG again loses a little quality. Uploads wait for each other when several people send photos together, and some of them may receive 503 and must repeat. Files are not checked by a virus scanner.</p>
+<p><strong>Why a shared secret for internal calls.</strong> Photos knows nothing about incidents, so it cannot decide who may see an image. It trusts Incidents, which can. The secret proves that a request comes from a UrbanFix service. <em>Alternative:</em> mutual TLS gives each service its own certificate, and is more secure, but needs a way to create and renew certificates.</p>
+<h2 id="privacy">Privacy</h2>
+<p>A report stores the position from which the citizen sent it. That is personal data, so:</p>
+<ul>
+<li>maps and analytics show the charger's position, not the reporter's;</li>
+<li>other citizens do not receive the reporter's identifier, coordinates, or staff identifiers;</li>
+<li>staff who handle the incident see the distance from the charger and the reported position;</li>
+<li>API responses for photos use <code>Cache-Control: private, no-store</code>.</li>
+</ul>
+<h2 id="secrets">Secrets</h2>
+<p>Passwords and the internal secret are read from <code>.env</code>, which Git ignores. <code>.env.example</code> has only empty names. Grafana sign-up is disabled, and all published ports are bound to <code>127.0.0.1</code>. The Postman environment in the repository has empty credentials and tokens.</p>
+<h2 id="known-limitations">Known limitations</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Limitation</th>
+<th>Effect</th>
+<th>Possible improvement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No limit on login attempts</td>
+<td>Password guessing is slowed only by BCrypt</td>
+<td>Rate limit at the Gateway</td>
+</tr>
+<tr>
+<td>HTTP between services is not encrypted</td>
+<td>Acceptable inside one Docker network, not across hosts</td>
+<td>TLS between services</td>
+</tr>
+<tr>
+<td>One shared internal secret</td>
+<td>Any service that has it can call Photos</td>
+<td>One credential per service</td>
+</tr>
+<tr>
+<td>Swagger UI and metrics need no login</td>
+<td>Acceptable while ports are on loopback</td>
+<td>Restrict them before any public deployment</td>
+</tr>
+<tr>
+<td>No email verification or password recovery</td>
+<td>A user who forgets the password cannot recover it alone</td>
+<td>Email service</td>
+</tr>
+<tr>
+<td>Local demo uses HTTP</td>
+<td>Cookie is sent without <code>Secure</code> by default</td>
+<td>HTTPS proxy and <code>URBANFIX_SECURE_COOKIES=true</code></td>
+</tr>
+</tbody>
+</table></div>
+</main>
+</body>
+</html>
