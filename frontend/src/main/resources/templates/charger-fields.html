@@ -1,0 +1,18 @@
+<th:block th:fragment="fields(charger)">
+    <div class="form-grid">
+        <label>Name <input class="form-control" name="name" th:value="${charger?.name}" maxlength="100" required></label>
+        <label>Address <input class="form-control" name="address" th:value="${charger?.address}" maxlength="240" required></label>
+        <label>Zone <input class="form-control" name="zone" th:value="${charger?.zone}" maxlength="40" required></label>
+        <label>Category <select class="form-select" name="category" required>
+            <option th:each="category : ${categories}" th:value="${category.code}" th:text="${category.label}"
+                    th:selected="${charger != null and category.code == charger.category}"></option>
+        </select></label>
+        <label>Latitude <input class="form-control" name="latitude" type="number" min="-90" max="90" step="any" th:value="${charger?.latitude}" required></label>
+        <label>Longitude <input class="form-control" name="longitude" type="number" min="-180" max="180" step="any" th:value="${charger?.longitude}" required></label>
+        <label>Connector <input class="form-control" name="connector" th:value="${charger?.connector}" maxlength="40" required></label>
+        <label>Power in kW <input class="form-control" name="powerKw" type="number" min="1" max="1000" step="0.01" th:value="${charger?.powerKw}" required></label>
+        <label>Price in €/kWh <input class="form-control" name="pricePerKwh" type="number" min="0" max="20" step="0.01" th:value="${charger?.pricePerKwh}" required></label>
+    </div>
+    <input type="hidden" name="_active" value="on">
+    <label class="check"><input type="checkbox" name="active" value="true" th:checked="${charger == null or charger.active}"> Active in public inventory</label>
+</th:block>

@@ -1,0 +1,1586 @@
+{
+  "info": {
+    "name": "UrbanFix",
+    "description": "Run the whole collection in order against a local demo database. It signs in reserved demo accounts and creates and closes one Station occupied incident with a synthetic PNG. Set demoPassword in your local environment. Do not export populated credentials or bearer values.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "demoPhoto",
+      "value": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGMQyw6gCmIYNWjUoFGDRg0aNWjUoIE3CAAFn9ZQPVbp+QAAAABJRU5ErkJggg==",
+      "type": "string"
+    },
+    {
+      "key": "citizenToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "citizen2Token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "operatorToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "moderatorToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "teamToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "submissionKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "incidentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reportId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "complaintKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "complaintId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "teamId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "photoId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Demo authentication",
+      "item": [
+        {
+          "name": "Sign in as citizen",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"citizen@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"citizen@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CITIZEN profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"CITIZEN\"));",
+                  "pm.collectionVariables.set(\"citizenToken\", pm.response.json()[\"accessToken\"]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as citizen2",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"citizen2@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"citizen2@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CITIZEN profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"CITIZEN\"));",
+                  "pm.collectionVariables.set(\"citizen2Token\", pm.response.json()[\"accessToken\"]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as operator",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"operator@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"operator@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ASSET_OPERATOR profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"ASSET_OPERATOR\"));",
+                  "pm.collectionVariables.set(\"operatorToken\", pm.response.json()[\"accessToken\"]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as moderator",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"moderator@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"moderator@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"MODERATOR profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"MODERATOR\"));",
+                  "pm.collectionVariables.set(\"moderatorToken\", pm.response.json()[\"accessToken\"]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as team",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"team@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"team@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"TECHNICAL_TEAM profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"TECHNICAL_TEAM\"));",
+                  "pm.collectionVariables.set(\"teamToken\", pm.response.json()[\"accessToken\"]);",
+                  "pm.collectionVariables.set('teamId', pm.response.json().profile.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@urbanfix.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get(\"demoPassword\");",
+                  "if (!password) throw new Error(\"Set the local demoPassword environment value.\");",
+                  "pm.request.body.update(JSON.stringify({ email: \"admin@urbanfix.test\", password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ADMIN profile\", () => pm.expect(pm.response.json().profile.role).to.eql(\"ADMIN\"));",
+                  "pm.collectionVariables.set(\"adminToken\", pm.response.json()[\"accessToken\"]);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Catalogue and permissions",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assets/catalog/categories",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List EV charger fault types",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assets/catalog/categories/EV_CHARGER/faults",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search chargers in Centro",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assets?zone=Centro&page=0&size=10",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assets OpenAPI",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/docs/assets/v3/api-docs",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"OpenAPI schema\", () => pm.expect(pm.response.json().openapi).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/account",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operator inventory",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assets/owned",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Available teams",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/teams",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin-only analytics rejects citizen",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/analytics",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incidents require a token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Citizen lists closed incidents",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents?state=CLOSED&page=0&size=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Result contains only closed incidents\", () => pm.expect(pm.response.json().items.every(item => item.state === \"CLOSED\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Report to resolution",
+      "item": [
+        {
+          "name": "Submit photo report",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/reports",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"{{submissionKey}}\",\n  \"report\": {\n    \"assetId\": \"{{assetId}}\",\n    \"faultCode\": \"STATION_OCCUPIED\",\n    \"comment\": \"The charging bay was blocked when I arrived.\",\n    \"severity\": \"MEDIUM\",\n    \"latitude\": 39.82301,\n    \"longitude\": -7.49143\n  },\n  \"photos\": [\n    \"{{demoPhoto}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"submissionKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"incidentId\", pm.response.json()[\"incidentId\"]);",
+                  "pm.collectionVariables.set(\"reportId\", pm.response.json()[\"reportId\"]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry the same report",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/reports",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"{{submissionKey}}\",\n  \"report\": {\n    \"assetId\": \"{{assetId}}\",\n    \"faultCode\": \"STATION_OCCUPIED\",\n    \"comment\": \"The charging bay was blocked when I arrived.\",\n    \"severity\": \"MEDIUM\",\n    \"latitude\": 39.82301,\n    \"longitude\": -7.49143\n  },\n  \"photos\": [\n    \"{{demoPhoto}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Same report on retry\", () => pm.expect(pm.response.json().reportId).to.eql(pm.collectionVariables.get(\"reportId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm as a second citizen",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizen2Token}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry confirmation",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizen2Token}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read incident and photo ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const detail = pm.response.json();",
+                  "pm.collectionVariables.set(\"photoId\", detail.reports.find(report => report.id === pm.collectionVariables.get(\"reportId\")).photos[0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get authorized thumbnail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/media/{{photoId}}?thumbnail=true",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PNG thumbnail\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"image/png\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit a complaint",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/complaints",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizen2Token}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotencyKey\": \"{{complaintKey}}\",\n  \"reportId\": \"{{reportId}}\",\n  \"reason\": \"Please verify the bay access.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"complaintKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"complaintId\", pm.response.json());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry the same complaint",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/complaints",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizen2Token}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotencyKey\": \"{{complaintKey}}\",\n  \"reportId\": \"{{reportId}}\",\n  \"reason\": \"Please verify the bay access.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Same complaint on retry\", () => pm.expect(pm.response.json()).to.eql(pm.collectionVariables.get(\"complaintId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review the complaint",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/complaints/{{complaintId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{moderatorToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"UPHELD\",\n  \"reason\": \"The available evidence supports the complaint.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept the report",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/reports/{{reportId}}/decision",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{moderatorToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\",\n  \"reason\": \"The photo and location support the report.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate the incident",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{moderatorToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextState\": \"VALIDATED\",\n  \"reason\": \"UrbanFix Postman demonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the operator priority queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents?priority=true",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Incident has a score breakdown\", () => {",
+                  "  const item = pm.response.json().items.find(entry => entry.id === pm.collectionVariables.get(\"incidentId\"));",
+                  "  pm.expect(item.priority).to.eql(Object.values(item.priorityBreakdown).reduce((sum, points) => sum + points, 0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign the team",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextState\": \"ASSIGNED\",\n  \"reason\": \"UrbanFix Postman demonstration\",\n  \"teamId\": \"{{teamId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start work",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{teamToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextState\": \"IN_PROGRESS\",\n  \"reason\": \"UrbanFix Postman demonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve with evidence",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{teamToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextState\": \"RESOLVED\",\n  \"reason\": \"UrbanFix Postman demonstration\",\n  \"resolutionPhoto\": \"{{demoPhoto}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Close the incident",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextState\": \"CLOSED\",\n  \"reason\": \"UrbanFix Postman demonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review history and resolution photo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/{{incidentId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const detail = pm.response.json();",
+                  "pm.test(\"Closed with evidence and six transitions\", () => {",
+                  "  pm.expect(detail.incident.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(detail.resolutionPhoto).to.be.a(\"string\");",
+                  "  pm.expect(detail.history.map(event => event.nextState)).to.eql([\"NEW\", \"VALIDATED\", \"ASSIGNED\", \"IN_PROGRESS\", \"RESOLVED\", \"CLOSED\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read reporter notifications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/notifications",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read citizen reputation",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/reputation",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read global analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/analytics",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "v2 discovery and priority",
+      "item": [
+        {
+          "name": "Search charger metadata",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assets?query=Devesa&connector=CCS%20Combo%202&minPower=50",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Every result matches the minimum power\", () => pm.expect(pm.response.json().items.every(charger => charger.powerKw >= 50)).to.equal(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read a charger fault marker",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/incidents/network-faults?assets=20000000-0000-4000-8000-000000000001",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Marker status exists\", () => pm.expect(pm.response.json()).to.have.property(\"20000000-0000-4000-8000-000000000001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview Module D weights as administrator",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/priority/preview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"severity\": 35,\n  \"reports\": 3,\n  \"agePerDay\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Preview is bounded\", () => pm.expect(pm.response.json().length).to.be.at.most(12));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deny priority preview to a citizen",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/incidents/priority/preview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{citizenToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"severity\": 35,\n  \"reports\": 3,\n  \"agePerDay\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

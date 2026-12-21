@@ -1,0 +1,15 @@
+<section class="panel" th:fragment="counts(title, field, rows)">
+    <h2 th:text="${title}"></h2>
+    <ul class="analytics-bars" th:unless="${rows.isEmpty()}" th:with="maximum=${rows[0].value}">
+        <li th:each="row : ${rows}">
+            <a th:href="${links.apply(field, row.label)}"
+               th:with="label=${field == 'severityLevel' ? severities[T(java.lang.Integer).parseInt(row.label)] :
+                   (field == 'state' ? T(pt.urbanfix.shared.IncidentContracts.State).valueOf(row.label).label() :
+                   (field == 'category' and row.label == 'EV_CHARGER' ? 'EV charger' : row.label))}">
+                <span th:text="${label}"></span><strong th:text="${row.value}"></strong>
+                <meter min="0" th:max="${maximum}" th:value="${row.value}" aria-hidden="true"></meter>
+            </a>
+        </li>
+    </ul>
+    <p class="muted" th:if="${rows.isEmpty()}">No matching data.</p>
+</section>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Analytics')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Incident analytics', 'Track faults, repairs and geographic patterns across the charging network.')}"></header>
+    <div class="action-row">
+        <a class="button button-outline button-small" th:href="@{/admin/priority}">Manage priority weights</a>
+    </div>
+    <form class="panel inventory" method="get" th:action="@{/admin/analytics}">
+        <div class="form-grid">
+            <label>Reported within <select class="form-select" name="days">
+                <option th:each="daysOption : ${days}" th:value="${daysOption}" th:selected="${daysOption == filter.days}"
+                        th:text="|${daysOption} days|"></option>
+            </select></label>
+            <label>Current status <select class="form-select" name="state">
+                <option value="">All statuses</option>
+                <option th:each="status : ${states}" th:value="${status.name()}" th:text="${status.label()}"
+                        th:selected="${status == filter.state}"></option>
+            </select></label>
+            <label>Severity <select class="form-select" name="severityLevel">
+                <option value="">All severities</option>
+                <option th:each="label, level : ${severities}" th:value="${level.index}" th:text="${label}"
+                        th:selected="${level.index == filter.severityLevel}"></option>
+            </select></label>
+            <label>Zone <input class="form-control" name="zone" maxlength="100" th:value="${filter.zone}" placeholder="All zones"></label>
+        </div>
+        <div class="action-row">
+            <button type="submit" class="button">Apply filters</button>
+            <a class="button button-outline" th:href="@{/admin/analytics}">Reset filters</a>
+        </div>
+        <p class="muted" th:if="${filter.subset != null or filter.category != null or filter.fault != null or filter.charger != null}">
+            Additional selection
+            <strong th:if="${filter.subset != null}" th:text="${filter.subset.name() == 'ACTIVE' ? 'Active incidents' : 'High-severity active incidents'}"></strong>
+            <strong th:text="${filter.category}"></strong>
+            <strong th:text="${filter.fault}"></strong>
+            <strong th:text="${filter.charger}"></strong>
+        </p>
+    </form>
+    <div class="metric-grid inventory" th:with="totals=${analytics.totals}">
+        <div th:replace="~{components/metric :: card('Active incidents', ${totals.active}, ${links.apply('subset','ACTIVE')})}"></div>
+        <div th:replace="~{components/metric :: card('Resolved', ${totals.resolved}, ${(filter.subset == null and (filter.state == null or filter.state.name() == 'RESOLVED')) ? links.apply('state','RESOLVED') : null})}"></div>
+        <div th:replace="~{components/metric :: card('Closed', ${totals.closed}, ${(filter.subset == null and (filter.state == null or filter.state.name() == 'CLOSED')) ? links.apply('state','CLOSED') : null})}"></div>
+        <div th:replace="~{components/metric :: card('High-severity active', ${totals.highSeverityActive}, ${links.apply('subset','HIGH_SEVERITY_ACTIVE')})}"></div>
+        <div th:replace="~{components/metric :: card('Average time to resolve', ${resolution}, ${null})}"></div>
+        <div th:replace="~{components/metric :: card('Registered chargers · all time', ${chargerCount}, ${null})}"></div>
+        <div th:replace="~{components/metric :: card('Open abuse flags · all time', ${analytics.openAbuseFlags}, @{/admin/abuse-flags})}"></div>
+    </div>
+    <section class="panel inventory" aria-labelledby="trend-heading">
+        <h2 id="trend-heading">Daily incident activity</h2>
+        <p class="muted">Only incidents reported within the selected window are counted. “Unresolved from this period” is the number of them still open at the end of each day, in Lisbon time. It is not the whole backlog.</p>
+        <p th:if="${analytics.totals.total == 0}">No incidents match these filters.</p>
+        <th:block th:unless="${analytics.totals.total == 0}">
+            <div data-incident-trend></div>
+            <details>
+                <summary>View daily counts as a table</summary>
+                <div class="table-wrap">
+                    <table class="management-table" data-trend-values>
+                        <thead><tr><th scope="col">Date</th><th scope="col">Reported</th><th scope="col">Resolved</th><th scope="col">Closed</th><th scope="col">Unresolved from this period</th></tr></thead>
+                        <tbody><tr th:each="day : ${analytics.trend}">
+                            <th scope="row" th:text="${day.day}"></th><td th:text="${day.reported}"></td>
+                            <td th:text="${day.resolved}"></td><td th:text="${day.closed}"></td><td th:text="${day.outstanding}"></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </details>
+        </th:block>
+    </section>
+    <div class="card-grid inventory">
+        <section th:replace="~{analytics-counts :: counts('Current status', 'state', ${analytics.byState})}"></section>
+        <section th:replace="~{analytics-counts :: counts('Severity', 'severityLevel', ${analytics.bySeverity})}"></section>
+        <section th:replace="~{analytics-counts :: counts('Geographic zones', 'zone', ${analytics.byZone})}"></section>
+        <section th:replace="~{analytics-counts :: counts('Asset categories', 'category', ${analytics.byCategory})}"></section>
+        <section th:replace="~{analytics-counts :: counts('Recurring fault types', 'fault', ${analytics.recurringFaults})}"></section>
+        <section th:replace="~{analytics-counts :: counts('Frequently reported chargers', 'charger', ${analytics.busiestChargers})}"></section>
+    </div>
+    <section class="inventory" aria-label="Incident density">
+        <th:block th:if="${showMap}">
+            <section th:replace="~{components/map :: panel('Incident density', 'density')}"></section>
+        </th:block>
+        <p th:unless="${showMap}">No locations to map for these filters.</p>
+        <div hidden th:each="point : ${analytics.heat}"
+             th:attr="data-heat=${point.count},data-lat=${point.latitude},data-lon=${point.longitude}"></div>
+        <details class="panel" th:if="${showMap}">
+            <summary>View hotspot counts</summary>
+            <div class="table-wrap">
+                <table class="location-counts">
+                    <thead><tr><th scope="col">Latitude</th><th scope="col">Longitude</th><th scope="col">Incidents</th></tr></thead>
+                    <tbody><tr th:each="point : ${analytics.heat}">
+                        <td th:text="${point.latitude}"></td><td th:text="${point.longitude}"></td><td th:text="${point.count}"></td>
+                    </tr></tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+    <section class="panel inventory" id="matching-incidents" tabindex="-1">
+        <h2>Matching incidents <span class="muted" th:text="|(${analytics.totals.total})|"></span></h2>
+        <p th:if="${analytics.incidents.isEmpty()}">No incidents on this page.</p>
+        <ul class="overview-list">
+            <li th:each="incident : ${analytics.incidents}">
+                <div>
+                    <a th:href="@{/incidents/{id}(id=${incident.id})}" th:text="${incident.faultLabel}"></a>
+                    <span th:text="|${incident.assetName} · ${incident.zone}|"></span>
+                </div>
+                <span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span>
+            </li>
+        </ul>
+        <nav class="action-row" aria-label="Incident pages">
+            <a th:if="${filter.page > 0}" th:href="${links.apply('page', filter.page - 1)}">Previous page</a>
+            <a th:if="${(filter.page + 1) * 12 < analytics.totals.total}" th:href="${links.apply('page', filter.page + 1)}">Next page</a>
+        </nav>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+<th:block th:if="${showMap}">
+    <script th:src="@{/webjars/leaflet/1.9.4/dist/leaflet.js}" defer></script>
+    <script th:src="@{/js/map.js(v=3)}" defer></script>
+</th:block>
+<script th:src="@{/js/analytics.js(v=3)}" defer></script>
+</body>
+</html>

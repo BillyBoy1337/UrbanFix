@@ -1,0 +1,59 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<section class="map-panel" th:fragment="panel(title, mode)" data-map-panel th:attr="data-map-mode=${mode}">
+    <div class="map-toolbar">
+        <h2 th:text="${title}">Map</h2>
+        <div class="map-actions" data-map-controls hidden>
+            <button type="button" class="button button-outline button-small" data-map-reset>Reset view</button>
+            <button type="button" class="button button-outline button-small" data-map-all hidden>Show all locations</button>
+            <button type="button" class="button button-outline button-small" data-map-fullscreen hidden>Full screen</button>
+            <button type="button" class="button button-outline button-small" data-map-toggle aria-controls="location-map"
+                    aria-expanded="true" th:if="${mode != 'density'}">Hide map</button>
+        </div>
+    </div>
+    <div id="location-map" class="map-canvas" data-map-canvas th:aria-label="${title}"></div>
+    <p class="map-note" role="status" data-map-distant hidden></p>
+    <div class="map-warning" data-map-warning hidden>
+        <p role="status">Map tiles are unavailable. Markers and the results remain accessible.</p>
+        <button type="button" class="button button-outline button-small" data-map-retry hidden>Retry tiles</button>
+    </div>
+    <ul class="map-legend" th:if="${mode == 'charger'}" aria-label="Reported fault legend">
+        <li><i class="map-swatch" data-tone="healthy"></i>No active reports</li>
+        <li><i class="map-swatch" data-tone="reported"></i>Reported fault</li>
+        <li><i class="map-swatch" data-tone="urgent"></i>High severity</li>
+        <li><i class="map-swatch" data-tone="repair"></i>Repair in progress</li>
+        <li><i class="map-swatch" data-tone="unknown"></i>Fault status unavailable</li>
+    </ul>
+    <ul class="map-legend" th:if="${mode == 'incident'}" aria-label="Incident legend">
+        <li><i class="map-swatch" data-tone="reported"></i>Reported</li>
+        <li><i class="map-swatch" data-tone="urgent"></i>High severity</li>
+        <li><i class="map-swatch" data-tone="repair"></i>Repair in progress</li>
+        <li><i class="map-swatch" data-tone="closed"></i>Completed or rejected</li>
+    </ul>
+    <ul class="map-legend" th:if="${mode == 'density'}" aria-label="Incident density legend">
+        <li><i class="map-swatch density-low"></i>1 incident</li>
+        <li><i class="map-swatch density-medium"></i>2–4 incidents</li>
+        <li><i class="map-swatch density-high"></i>5 or more incidents</li>
+        <li>Counts are grouped to roughly 100 metres. Rejected incidents are excluded.</li>
+    </ul>
+</section>
+<details class="advanced-location" th:fragment="location(latitude, longitude, radius)" th:open="${latitude != null or longitude != null}">
+    <summary>Search near a location</summary>
+    <div class="form-grid">
+        <label>Latitude <input class="form-control" name="latitude" type="number" step="any" min="-90" max="90" th:value="${latitude}"></label>
+        <label>Longitude <input class="form-control" name="longitude" type="number" step="any" min="-180" max="180" th:value="${longitude}"></label>
+        <label>Search radius <select class="form-select" name="radius">
+            <option th:each="metres : ${({500,1000,2500,5000,10000})}" th:value="${metres}"
+                    th:text="|${#numbers.formatDecimal(metres / 1000.0, 1, 1)} km|" th:selected="${metres == radius}"></option>
+            <option th:if="${!#lists.contains({500,1000,2500,5000,10000}, radius)}" th:value="${radius}" selected
+                    th:text="|${#numbers.formatDecimal(radius / 1000.0, 1, 2)} km|"></option>
+        </select></label>
+        <div class="location-controls">
+            <button type="button" class="button button-outline button-small" data-locate hidden>Use my location</button>
+            <p id="location-status" role="status"></p>
+        </div>
+    </div>
+</details>
+</body>
+</html>

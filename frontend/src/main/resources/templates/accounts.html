@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Accounts')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Account administration', 'Search the directory and manage roles and sign-in access.')}"></header>
+    <div th:replace="~{layout :: messages}"></div>
+    <form class="search-bar" method="get" th:action="@{/admin/accounts}">
+        <label>Name or email <input class="form-control" name="query" maxlength="100" th:value="${filters.query}"></label>
+        <label>Role <select class="form-select" name="role">
+            <option value="">All roles</option>
+            <option th:each="option : ${roles}" th:value="${option}" th:selected="${option == filters.role}"
+                    th:text="${#strings.replace(#strings.capitalize(#strings.toLowerCase(option.name())), '_', ' ')}"></option>
+        </select></label>
+        <label>Status <select class="form-select" name="suspended">
+            <option value="">Any status</option>
+            <option value="false" th:selected="${filters.suspended != null and !filters.suspended}">Active</option>
+            <option value="true" th:selected="${filters.suspended == true}">Suspended</option>
+        </select></label>
+        <button class="button" type="submit">Filter accounts</button>
+        <a class="button button-outline" th:href="@{/admin/accounts}">Clear filters</a>
+    </form>
+    <div class="card-heading">
+        <h2 th:text="|${accounts.total} matching accounts|">Accounts</h2>
+        <a th:href="@{/admin/abuse-flags}">Review abuse flags</a>
+    </div>
+    <th:block th:if="${accounts.items.isEmpty()}">
+        <section th:replace="~{components/empty-state :: empty('No matching accounts', 'Change the search or clear the filters to see more accounts.')}"></section>
+    </th:block>
+    <div class="table-wrap panel" th:unless="${accounts.items.isEmpty()}">
+        <table class="management-table">
+            <thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Access</th></tr></thead>
+            <tbody>
+                <tr th:each="account : ${accounts.items}">
+                    <th scope="row">
+                        <strong th:text="${account.displayName}"></strong>
+                        <small th:text="${account.email}"></small>
+                    </th>
+                    <td>
+                        <span th:text="${#strings.replace(#strings.capitalize(#strings.toLowerCase(account.role.name())), '_', ' ')}"></span>
+                        <small th:if="${account.operatorId != null}" th:text="${operatorNames[account.operatorId] ?: 'Operator unavailable'}"></small>
+                    </td>
+                    <td><span class="status-chip" th:attr="data-status=${account.suspended ? 'SUSPENDED' : 'ACTIVE'}"
+                              th:text="${account.suspended ? 'Suspended' : 'Active'}"></span></td>
+                    <td>
+                        <span th:if="${account.id == viewer.id}" class="muted">Your account</span>
+                        <details th:unless="${account.id == viewer.id}">
+                            <summary>Edit access</summary>
+                            <form class="stack" th:action="@{/admin/accounts/{id}(id=${account.id})}" method="post" data-account-access>
+                                <p class="muted">Role and suspension changes end the account's existing sessions. A suspended account cannot sign in.</p>
+                                <label>Role <select class="form-select" name="role">
+                                    <option th:each="role : ${roles}" th:value="${role}" th:selected="${role == account.role}"
+                                            th:text="${#strings.replace(#strings.capitalize(#strings.toLowerCase(role.name())), '_', ' ')}"></option>
+                                </select></label>
+                                <label>Operator for technical teams <select class="form-select" name="operatorId">
+                                    <option value="">No operator</option>
+                                    <option th:each="operator : ${operators}" th:value="${operator.id}"
+                                            th:selected="${operator.id == account.operatorId}"
+                                            th:text="|${operator.displayName}${operator.suspended ? ' (suspended)' : ''}|"></option>
+                                </select></label>
+                                <input type="hidden" name="_suspended" value="on">
+                                <label class="check"><input type="checkbox" name="suspended" value="true" th:checked="${account.suspended}"> Suspend access</label>
+                                <button class="button button-small" type="submit">Save access</button>
+                            </form>
+                        </details>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pagination-row" aria-label="Account pages">
+        <a th:if="${accounts.page > 0}" th:href="@{/admin/accounts(page=${accounts.page-1},query=${filters.query},role=${filters.role},suspended=${filters.suspended})}">Previous</a>
+        <a th:if="${accounts.hasNext()}" th:href="@{/admin/accounts(page=${accounts.page+1},query=${filters.query},role=${filters.role},suspended=${filters.suspended})}">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head(${incident.faultLabel})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <a class="back-link" th:href="@{/incidents}">← Incidents</a>
+    <div class="page-title">
+        <p class="zone" th:text="${incident.zone}"></p>
+        <h1 th:text="${incident.faultLabel}"></h1>
+        <p th:text="${incident.assetName}"></p>
+    </div>
+    <div th:replace="~{layout :: messages}"></div>
+    <section class="panel">
+        <dl class="stats">
+            <div><dt>Status</dt><dd><span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span></dd></div>
+            <div><dt>Reports</dt><dd th:text="${incident.reportCount}"></dd></div>
+            <div><dt>Confirmations</dt><dd th:text="${incident.confirmationCount}"></dd></div>
+            <div><dt>Charger location</dt><dd th:text="|${incident.latitude}, ${incident.longitude}|"></dd></div>
+        </dl>
+        <form class="action-row" method="post" th:action="@{/incidents/{id}/confirm(id=${incident.id})}"
+              th:if="${viewer.role.name() == 'CITIZEN' and !details.confirmed and incident.state.name() != 'RESOLVED' and incident.state.name() != 'CLOSED' and incident.state.name() != 'REJECTED'}">
+            <button class="button button-outline" type="submit">Confirm this fault</button>
+        </form>
+    </section>
+    <h2 class="inventory" th:if="${!details.availableTransitions.isEmpty()}">Next actions</h2>
+    <div th:each="next : ${details.availableTransitions}" class="inventory">
+        <details class="panel" th:open="${viewer.role.name() == 'TECHNICAL_TEAM'}">
+            <summary th:switch="${next.name()}">
+                <span th:case="'VALIDATED'">Validate the incident</span>
+                <span th:case="'ASSIGNED'">Assign a technical team</span>
+                <span th:case="'IN_PROGRESS'">Start repair work</span>
+                <span th:case="'RESOLVED'">Record the repair</span>
+                <span th:case="'CLOSED'">Close this incident</span>
+                <span th:case="'REJECTED'">Reject this incident</span>
+            </summary>
+            <form class="stack" th:action="@{/incidents/{id}/state(id=${incident.id})}" method="post" enctype="multipart/form-data">
+                <input type="hidden" name="nextState" th:value="${next}">
+                <label th:if="${next.name() == 'ASSIGNED'}">Technical team <select name="teamId" class="form-select" required>
+                    <option value="">Choose a team</option>
+                    <option th:each="team : ${teams}" th:value="${team.id}" th:text="${team.displayName}"></option>
+                </select></label>
+                <label>Reason <textarea name="reason" class="form-control" maxlength="500" required></textarea></label>
+                <label th:if="${next.name() == 'RESOLVED'}">Resolution photo (optional, JPEG or PNG, up to 5 MB and 16 megapixels)
+                    <input class="form-control" type="file" accept="image/jpeg,image/png" name="resolutionPhoto"
+                           data-photo-input aria-describedby="resolution-feedback"></label>
+                <th:block th:if="${next.name() == 'RESOLVED'}">
+                    <p id="resolution-feedback" class="photo-feedback" role="status" data-photo-feedback hidden></p>
+                    <ul class="photo-grid photo-preview" data-photo-preview aria-label="Selected repair photo" hidden></ul>
+                </th:block>
+                <button class="button" type="submit">Update status</button>
+            </form>
+        </details>
+    </div>
+    <details th:if="${viewer.role.name() == 'ADMIN'}" class="panel inventory">
+        <summary>Public visibility</summary>
+        <form class="action-row" th:action="@{/admin/incidents/{id}/visibility(id=${incident.id})}" method="post">
+            <button class="button button-outline" type="submit" name="hidden" value="true">Hide incident</button>
+            <button class="button button-outline" type="submit" name="hidden" value="false">Restore incident</button>
+        </form>
+    </details>
+    <section class="panel inventory" th:if="${details.resolutionPhoto}">
+        <h2>Resolution photo and earlier evidence</h2>
+        <div class="photo-grid photo-comparison">
+            <figure th:if="${!details.reports.isEmpty() and !details.reports[0].photos.isEmpty()}"
+                    th:with="before=${details.reports[0].photos[0]}">
+                <a data-evidence-link th:href="@{/media/{id}(id=${before})}">
+                    <img th:src="@{/media/{id}(id=${before},thumbnail=true)}" alt="Fault evidence before the repair" loading="lazy">
+                </a>
+                <figcaption>Before repair <span th:if="${uiPreview == true or demoPhotos.contains(before)}">· Fictional evidence</span></figcaption>
+            </figure>
+            <figure>
+                <a data-evidence-link th:href="@{/media/{id}(id=${details.resolutionPhoto})}">
+                    <img th:src="@{/media/{id}(id=${details.resolutionPhoto},thumbnail=true)}" alt="Resolution photo" loading="lazy">
+                </a>
+                <figcaption>After repair <span th:if="${uiPreview == true or demoPhotos.contains(details.resolutionPhoto)}">· Fictional evidence</span></figcaption>
+            </figure>
+        </div>
+    </section>
+    <div class="two-col inventory">
+        <section class="panel">
+            <h2>Individual reports</h2>
+            <p th:if="${viewer.role.name() == 'MODERATOR'}" class="muted">Each report is one person's evidence. An incident combines reports about the same fault. Review evidence before validating the incident. Give a reason for every decision. Rejected reports affect the reporter's contribution score.</p>
+            <article class="report" th:each="report : ${details.reports}">
+                <div class="report-labels">
+                    <span th:replace="~{components/badges :: badge(${report.severity}, ${#strings.capitalize(#strings.toLowerCase(report.severity.name()))})}"></span>
+                    <span th:replace="~{components/badges :: badge(${report.status}, ${#strings.capitalize(#strings.toLowerCase(report.status.name()))})}"></span>
+                </div>
+                <p th:text="${report.comment}"></p>
+                <p class="muted" th:if="${reportDistances != null and reportDistances.containsKey(report.id)}"
+                   th:with="metres=${reportDistances[report.id]}"
+                   th:text="${metres < 50} ? 'Reported at the charger' : (${metres < 1000} ? |Reported ${metres} m from the charger| : |Reported ${#numbers.formatDecimal(metres / 1000.0, 1, 'COMMA', 1, 'POINT')} km from the charger|)"></p>
+                <p class="muted" th:if="${viewer.role.name() != 'CITIZEN' and repeatReports != null and repeatReports.contains(report.id)}">Repeat report. This citizen already has a report on this incident, and each one adds priority points.</p>
+                <div class="photo-grid">
+                    <a data-evidence-link th:each="photo : ${report.photos}" th:href="@{/media/{id}(id=${photo})}">
+                        <img th:src="@{/media/{id}(id=${photo},thumbnail=true)}" alt="Submitted fault photo" loading="lazy">
+                        <small th:if="${uiPreview == true or demoPhotos.contains(photo)}">Fictional evidence</small>
+                    </a>
+                </div>
+                <details th:if="${viewer.role.name() == 'MODERATOR' and report.status.name() != 'REJECTED'}" class="inventory">
+                    <summary>Review report</summary>
+                    <form class="stack" th:action="@{/incidents/{id}/reports/{report}/decision(id=${incident.id},report=${report.id})}" method="post">
+                        <label>Reason <textarea name="reason" class="form-control" maxlength="500" required></textarea></label>
+                        <div class="action-row">
+                            <button class="button" type="submit" name="status" value="ACCEPTED" th:if="${report.status.name() == 'PENDING'}">Accept</button>
+                            <button class="button button-outline" type="submit" name="status" value="REJECTED">Reject</button>
+                        </div>
+                    </form>
+                </details>
+                <details th:if="${viewer.role.name() == 'MODERATOR'}" class="inventory">
+                    <summary>Flag reporter for administrator review</summary>
+                    <form class="stack" th:action="@{/incidents/{id}/reports/{report}/abuse-flags(id=${incident.id},report=${report.id})}" method="post">
+                        <label>Reason <textarea name="reason" class="form-control" maxlength="500" required></textarea></label>
+                        <button class="button button-outline" type="submit">Flag reporter</button>
+                    </form>
+                </details>
+            </article>
+            <details th:if="${viewer.role.name() == 'CITIZEN'}" class="inventory">
+                <summary>Raise a complaint</summary>
+                <form class="stack" th:action="@{/incidents/{id}/complaints(id=${incident.id})}" method="post">
+                    <input type="hidden" name="idempotencyKey" th:value="${complaintKey}">
+                    <label>About <select class="form-select" name="reportId">
+                        <option value="">This incident</option>
+                        <option th:each="report : ${details.reports}" th:value="${report.id}"
+                                th:text="|Report ${reportStat.count}|"></option>
+                    </select></label>
+                    <label>Reason <textarea name="reason" class="form-control" maxlength="500" required></textarea></label>
+                    <button class="button button-outline" type="submit">Send complaint</button>
+                </form>
+            </details>
+        </section>
+        <section class="panel">
+            <h2>Status history</h2>
+            <ol class="history">
+                <li th:each="event : ${details.history}">
+                    <strong class="status-chip" th:attr="data-state=${event.nextState}" th:text="${event.nextState.label()}"></strong>
+                    <p th:text="${event.reason}"></p>
+                    <time th:datetime="${event.occurredAt}" th:text="${#temporals.format(event.occurredAt, 'dd MMM yyyy, HH:mm', 'Europe/Lisbon')}"></time>
+                </li>
+            </ol>
+        </section>
+    </div>
+    <dialog class="evidence-dialog" aria-labelledby="evidence-title" data-evidence-dialog>
+        <form method="dialog" class="card-heading">
+            <h2 id="evidence-title">Evidence preview</h2>
+            <button class="button button-outline button-small">Close</button>
+        </form>
+        <img alt="">
+        <p role="status" hidden>Photo unavailable.</p>
+    </dialog>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

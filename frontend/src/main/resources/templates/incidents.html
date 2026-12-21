@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Incidents')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <div class="page-title" th:with="team=${viewer.role.name() == 'TECHNICAL_TEAM'}">
+        <h1 th:text="${ranked ? 'Incident priorities' : team ? 'Assigned work' : 'Incidents'}">Incidents</h1>
+        <p th:if="${ranked}">Active incidents on your chargers, ordered by priority. Open an incident to assign a team or review progress.</p>
+        <p th:if="${team}">Open an assigned incident to start work or record the repair.</p>
+    </div>
+    <nav class="action-row inventory" aria-label="Citizen incident views" th:if="${viewer.role.name() == 'CITIZEN'}">
+        <a class="button button-outline button-small" th:href="@{/incidents}" th:attr="aria-current=${scope == null ? 'page' : null}">Community</a>
+        <a class="button button-outline button-small" th:href="@{/incidents(scope='REPORTED')}" th:attr="aria-current=${scope?.name() == 'REPORTED' ? 'page' : null}">My reports</a>
+        <a class="button button-outline button-small" th:href="@{/incidents(scope='CONFIRMED')}" th:attr="aria-current=${scope?.name() == 'CONFIRMED' ? 'page' : null}">Confirmed by me</a>
+    </nav>
+    <form class="search-bar inventory" th:action="@{/incidents}" method="get" id="asset-search">
+        <input th:if="${scope != null}" type="hidden" name="scope" th:value="${scope}">
+        <label>Zone <input class="form-control" name="zone" th:value="${zone}" placeholder="All zones"></label>
+        <label>Status <select class="form-select" name="state"><option value="">Any status</option>
+            <option th:each="value : ${states}" th:value="${value}" th:selected="${value == state}" th:text="${value.label()}"></option>
+        </select></label>
+        <label>Severity <select class="form-select" name="severity"><option value="">Any severity</option>
+            <option th:each="level : ${severities}" th:value="${level}" th:selected="${level == severity}"
+                    th:text="${#strings.capitalize(#strings.toLowerCase(level.name()))}"></option>
+        </select></label>
+        <label class="form-check">
+            <input class="form-check-input" type="checkbox" name="active" value="true" th:checked="${active}"> Active only
+        </label>
+        <input type="hidden" name="active" value="false">
+        <button class="button" type="submit">Search</button>
+        <a class="button button-outline" th:href="@{/incidents(zone='',scope=${scope})}">Clear filters</a>
+        <details th:replace="~{components/map :: location(${latitude}, ${longitude}, ${radius})}"></details>
+    </form>
+    <div class="map-workspace" th:if="${showMap}">
+        <section th:replace="~{components/map :: panel('Incident locations', 'incident')}"></section>
+        <section th:replace="~{:: results}"></section>
+    </div>
+    <th:block th:unless="${showMap}"><section th:replace="~{:: results}"></section></th:block>
+    <th:block th:remove="all"><section th:fragment="results" class="map-results" aria-labelledby="incident-results-title">
+    <h2 id="incident-results-title" th:text="|${incidents.total} matching incidents|">Incidents</h2>
+    <div class="card-grid map-results-list" id="incident-results">
+        <article class="panel charger-card" th:each="incident, row : ${incidents.items}"
+                 data-map-result th:attr="data-lat=${incident.latitude},data-lon=${incident.longitude},data-state=${incident.state.name()},data-severity=${incident.severityLevel}">
+            <div class="card-heading">
+                <p class="zone" th:text="${incident.zone}"></p>
+                <span class="priority-rank" th:if="${ranked}"
+                      th:text="|Rank ${incidents.page * incidents.size + row.count}|"></span>
+            </div>
+            <h3><a th:text="${incident.faultLabel}" th:href="@{/incidents/{id}(id=${incident.id})}"></a></h3>
+            <p th:text="${incident.assetName}"></p>
+            <dl class="stats">
+                <div><dt>Status</dt><dd><span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span></dd></div>
+                <div><dt>Reports</dt><dd th:text="${incident.reportCount}"></dd></div>
+                <div th:if="${ranked}"><dt>Priority score</dt><dd class="priority-score" th:text="${#numbers.formatInteger(incident.priority,1)}"></dd></div>
+            </dl>
+            <details class="score-detail" th:if="${ranked and incident.priorityBreakdown != null}" th:object="${incident.priorityBreakdown}">
+                <summary>Score breakdown</summary>
+                <dl class="stats">
+                    <div><dt>Severity</dt><dd th:text="*{severity}"></dd></div>
+                    <div><dt>Reports</dt><dd th:text="*{reports}"></dd></div>
+                    <div><dt>Age</dt><dd th:text="*{age}"></dd></div>
+                    <div><dt>Zone</dt><dd th:text="*{zone}"></dd></div>
+                </dl>
+            </details>
+            <button th:if="${showMap}" class="text-button" type="button" data-map-focus hidden>Show incident on map</button>
+        </article>
+    </div>
+    <p th:if="${incidents.items.isEmpty()}">No incidents match this search.</p>
+    <nav class="pagination-row" aria-label="Incident pages">
+        <a th:if="${incidents.page > 0}" th:href="@{/incidents(zone=${zone},state=${state},scope=${scope},active=${active},severity=${severity},latitude=${latitude},longitude=${longitude},radius=${radius},page=${incidents.page-1})}">Previous</a>
+        <a th:if="${incidents.hasNext()}" th:href="@{/incidents(zone=${zone},state=${state},scope=${scope},active=${active},severity=${severity},latitude=${latitude},longitude=${longitude},radius=${radius},page=${incidents.page+1})}">Next</a>
+    </nav>
+    </section></th:block>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+<script th:if="${showMap}" th:src="@{/webjars/leaflet/1.9.4/dist/leaflet.js}" defer></script>
+<script th:src="@{/js/map.js(v=3)}" defer></script>
+</body>
+</html>

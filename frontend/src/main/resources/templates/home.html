@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer == null ? 'SYSTEM' : viewer.theme}">
+<head th:replace="~{layout :: head('Charger maintenance')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <section class="hero" aria-labelledby="home-title">
+        <div>
+            <p class="eyebrow">Castelo Branco charging network</p>
+            <h1 id="home-title">Find a charger.<br>Get it fixed.</h1>
+            <p>Report problems with electric vehicle chargers in Castelo Branco and follow the repair from report to resolution.</p>
+            <div class="action-row">
+                <a class="button" th:href="@{/chargers}">Explore chargers <span aria-hidden="true">→</span></a>
+                <a th:if="${viewer == null or viewer.role.name() == 'CITIZEN'}"
+                   class="button button-outline" th:href="@{/chargers}">Find a station to report</a>
+                <th:block th:if="${viewer != null}" th:switch="${viewer.role.name()}">
+                    <a th:case="'ASSET_OPERATOR'" class="button button-outline" th:href="@{/incidents}">Review priorities</a>
+                    <a th:case="'TECHNICAL_TEAM'" class="button button-outline" th:href="@{/incidents}">Open assigned work</a>
+                    <a th:case="'MODERATOR'" class="button button-outline" th:href="@{/moderation/complaints}">Review complaints</a>
+                    <a th:case="'ADMIN'" class="button button-outline" th:href="@{/admin/analytics}">View analytics</a>
+                    <a th:case="*" class="button button-outline" th:href="@{/incidents}">Follow incidents</a>
+                </th:block>
+            </div>
+        </div>
+        <div class="hero-panel hero-map">
+            <svg viewBox="0 0 340 188" role="img" aria-label="Illustration of three charger locations connected by local roads">
+                <rect width="340" height="188" rx="12" fill="var(--hero)"/>
+                <path d="M0 48 Q81 58 150 31T340 26M0 145 Q92 177 181 124T340 148M40 0Q49 93 135 100T249 188M250 0Q228 104 340 108M0 95Q95 75 195 88T340 63" fill="none" stroke="var(--border)" stroke-width="12"/>
+                <path d="M68 51 Q80 85 150 94T277 134" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 5"/>
+                <g fill="var(--accent)" stroke="var(--surface)" stroke-width="3">
+                    <circle cx="68" cy="51" r="12"/><circle cx="150" cy="94" r="12"/><circle cx="277" cy="134" r="12"/>
+                </g>
+                <path d="m68 45-4 7h4l-1 5 5-8h-4zm82 43-4 7h4l-1 5 5-8h-4zm127 40-4 7h4l-1 5 5-8h-4z" fill="var(--accent-ink)"/>
+            </svg>
+            <h2>Charger network</h2>
+            <p th:if="${catalogUnavailable}" role="alert">The asset catalogue is temporarily unavailable. Please try again.</p>
+            <ul th:unless="${catalogUnavailable}">
+                <li th:each="category : ${categories}" th:text="${category.label}"></li>
+            </ul>
+            <a th:href="@{/chargers}">View stations and locations <span aria-hidden="true">↗</span></a>
+        </div>
+    </section>
+    <section class="home-steps" aria-label="Reporting a charger fault">
+        <div><h2>Locate the charger</h2><p>Search the map or browse registered chargers by zone.</p></div>
+        <div><h2>Show what happened</h2><p>Attach photos and confirm the location so the operator can assess the fault.</p></div>
+        <div><h2>Follow the repair</h2><p>See the incident history and receive updates when its status changes.</p></div>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

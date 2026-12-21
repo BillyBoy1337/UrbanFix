@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${profile.theme}">
+<head th:replace="~{layout :: head('Profile')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Profile and preferences', 'Manage your account details, map settings and appearance.')}"></header>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="two-col">
+        <section class="panel">
+            <h2>Personal details</h2>
+            <form class="stack" th:action="@{/profile}" method="post">
+                <label>Name <input name="displayName" class="form-control" th:value="${profile.displayName}" maxlength="100" required></label>
+                <label>Email <input name="email" class="form-control" type="email" th:value="${profile.email}" maxlength="254" required></label>
+                <label>Phone <input name="phone" class="form-control" type="tel" th:value="${profile.phone}" maxlength="32"></label>
+                <h2>Map and appearance</h2>
+                <label>Theme <select class="form-select" name="theme">
+                    <option th:each="value : ${T(pt.urbanfix.shared.AccountContracts.Theme).values()}"
+                            th:value="${value}" th:selected="${value == profile.theme}" th:text="${value}"></option>
+                </select></label>
+                <label>Default zone <input name="defaultZone" class="form-control" th:value="${profile.defaultZone}" maxlength="40" placeholder="All zones"></label>
+                <label>Search radius in metres <input name="searchRadius" class="form-control" type="number" min="100" max="10000" th:value="${profile.searchRadius}" required></label>
+                <input type="hidden" name="_showMap" value="on">
+                <label class="check"><input type="checkbox" name="showMap" value="true" th:checked="${profile.showMap}"> Show the charger map</label>
+                <button class="button" type="submit">Save profile</button>
+            </form>
+        </section>
+        <section class="panel">
+            <h2>Reputation</h2>
+            <dl class="stats" th:if="${reputation != null}">
+                <div><dt>Score</dt><dd th:text="${reputation.score}"></dd></div>
+                <div><dt>Accepted reports</dt><dd th:text="${reputation.accepted}"></dd></div>
+                <div><dt>Rejected reports</dt><dd th:text="${reputation.rejected}"></dd></div>
+            </dl>
+            <p th:if="${reputationUnavailable}">Reputation is temporarily unavailable.</p>
+            <hr>
+            <h2>Change password</h2>
+            <form class="stack" th:action="@{/profile/password}" method="post">
+                <label>Current password <input name="currentPassword" class="form-control" type="password" autocomplete="current-password" required></label>
+                <label>New password <input name="newPassword" class="form-control" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+                <button class="button button-outline" type="submit">Change password</button>
+            </form>
+        </section>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer == null ? 'SYSTEM' : viewer.theme}">
+<head th:replace="~{layout :: head(${charger.name})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <a class="back-link" th:href="@{/chargers}">← All chargers</a>
+    <div class="page-title">
+        <p class="zone" th:text="${charger.zone}"></p>
+        <h1 th:text="${charger.name}"></h1>
+        <p th:text="${charger.address}"></p>
+    </div>
+    <section class="panel">
+        <h2>Station details</h2>
+        <dl class="stats">
+            <div><dt>Connector</dt><dd th:text="${charger.connector}"></dd></div>
+            <div><dt>Power</dt><dd th:text="|${charger.powerKw} kW|"></dd></div>
+            <div><dt>Price</dt><dd th:text="|€${charger.pricePerKwh}/kWh|"></dd></div>
+            <div><dt>Coordinates</dt><dd th:text="|${charger.latitude}, ${charger.longitude}|"></dd></div>
+        </dl>
+        <div class="action-row">
+            <a th:if="${viewer == null or viewer.role.name() == 'CITIZEN'}"
+               class="button" th:href="@{/chargers/{id}/report(id=${charger.id})}">Report a fault</a>
+        </div>
+    </section>
+    <section class="panel inventory" th:if="${stationHistory != null}">
+        <h2>Recent maintenance history</h2>
+        <p th:if="${stationHistory.items.isEmpty()}">There are no visible incidents for this charger yet.</p>
+        <ul class="activity-list">
+            <li th:each="incident : ${stationHistory.items}">
+                <div><a th:href="@{/incidents/{id}(id=${incident.id})}" th:text="${incident.faultLabel}"></a></div>
+                <span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span>
+            </li>
+        </ul>
+    </section>
+    <p class="inventory" th:if="${stationHistoryUnavailable}">Recent maintenance history is temporarily unavailable.</p>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer == null ? 'SYSTEM' : viewer.theme}">
+<head th:replace="~{layout :: head('Create an account')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell narrow">
+    <section class="panel">
+        <h1>Create an account</h1>
+        <p>Follow reported faults and get notified when their status changes.</p>
+        <div th:replace="~{layout :: messages}"></div>
+        <form class="stack" th:action="@{/register}" method="post">
+            <label>Name <input name="displayName" class="form-control" th:value="${name}" maxlength="100" autocomplete="name" required></label>
+            <label>Email <input name="email" class="form-control" th:value="${email}" type="email" maxlength="254" autocomplete="email" required></label>
+            <label for="register-password">Password <input id="register-password" name="password" class="form-control" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+            <button class="text-button password-toggle" type="button" data-password-toggle aria-controls="register-password" hidden>Show password</button>
+            <button class="button" type="submit">Create account</button>
+        </form>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

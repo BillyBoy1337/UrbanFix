@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Request unavailable')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell narrow">
+    <section class="panel">
+        <h1>Request unavailable</h1>
+        <p th:text="${message}"></p>
+        <a class="button" th:href="@{/}">Return home</a>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

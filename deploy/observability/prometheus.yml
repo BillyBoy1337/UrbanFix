@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: urbanfix
+    metrics_path: /actuator/prometheus
+    scrape_interval: 10s
+    dns_sd_configs:
+      - names: [discovery, gateway, frontend, identity, assets, incidents, photos]
+        type: A
+        port: 8080
+        refresh_interval: 15s
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        target_label: service

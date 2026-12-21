@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head(${dashboard.title})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header class="page-title">
+        <div>
+            <p class="eyebrow" th:text="|Welcome, ${viewer.displayName}|">Welcome</p>
+            <h1 th:text="${dashboard.title}">Overview</h1>
+            <p th:text="${dashboard.description}"></p>
+            <div class="action-row">
+                <a class="button" th:href="@{${dashboard.primaryPath}}" th:text="${dashboard.primaryLabel}"></a>
+                <a class="button button-outline" th:href="@{${dashboard.secondaryPath}}" th:text="${dashboard.secondaryLabel}"></a>
+            </div>
+        </div>
+    </header>
+    <section class="metric-grid" aria-label="Workspace metrics">
+        <th:block th:each="metric : ${dashboard.metrics}">
+            <div th:replace="~{components/metric :: card(${metric.label}, ${metric.count}, ${metric.path})}"></div>
+        </th:block>
+    </section>
+    <section class="panel service-status" aria-labelledby="service-status" th:if="${platform != null}">
+        <div class="card-heading">
+            <h2 id="service-status">Service status</h2>
+            <div class="action-row" th:if="${platform.technicalDashboard != null}">
+                <a class="button button-outline button-small" th:href="${platform.technicalDashboard}" target="_blank" rel="noopener noreferrer">Technical dashboard</a>
+                <a class="button button-outline button-small" th:href="${platform.businessDashboard}" target="_blank" rel="noopener noreferrer">Business dashboard</a>
+            </div>
+        </div>
+        <p class="notice" role="status" th:if="${platform.metricsNote != null}" th:text="${platform.metricsNote}"></p>
+        <div class="table-wrap">
+            <table class="management-table">
+                <thead><tr><th scope="col">Service</th><th scope="col">Availability</th><th scope="col">Ready instances</th><th scope="col">Prometheus targets</th></tr></thead>
+                <tbody><tr th:each="service : ${platform.services}">
+                    <th scope="row" th:text="${service.name}"></th>
+                    <td><span th:replace="~{components/badges :: badge(${service.availability}, ${service.availability.label()})}"></span></td>
+                    <td th:text="|${service.ready} of ${service.expected}|"></td>
+                    <td th:text="${service.metrics}"></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </section>
+    <section class="panel overview-incidents" aria-labelledby="overview-incidents">
+        <div class="card-heading">
+            <h2 id="overview-incidents" th:text="${dashboard.incidentsTitle}"></h2>
+            <a th:href="@{${dashboard.listPath}}">View all</a>
+        </div>
+        <p class="notice notice-error" role="status" th:if="${dashboard.incidents == null}">Incidents are temporarily unavailable.</p>
+        <th:block th:if="${dashboard.incidents != null and dashboard.incidents.isEmpty()}">
+            <section th:replace="~{components/empty-state :: empty('No matching incidents', 'When incidents are available in your workspace, they will appear here.')}"></section>
+        </th:block>
+        <ul class="activity-list" th:if="${dashboard.incidents != null and !dashboard.incidents.isEmpty()}">
+            <li th:each="incident : ${dashboard.incidents}">
+                <div>
+                    <a th:href="@{/incidents/{id}(id=${incident.id})}" th:text="${incident.faultLabel}"></a>
+                    <span th:text="|${incident.assetName} · ${incident.zone}|"></span>
+                </div>
+                <span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span>
+            </li>
+        </ul>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

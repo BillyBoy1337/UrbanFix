@@ -1,0 +1,10 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<section class="empty-state" th:fragment="empty(title, message)">
+    <span class="empty-mark" aria-hidden="true">○</span>
+    <h2 th:text="${title}">Nothing here yet</h2>
+    <p th:text="${message}">When there is something to show, it will appear here.</p>
+</section>
+</body>
+</html>

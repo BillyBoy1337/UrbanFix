@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Priority settings')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Priority settings', 'Adjust how the operations queue ranks open charger faults.')}"></header>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="two-col">
+        <section class="panel">
+            <h2>Score weights</h2>
+            <p>The queue adds points for severity, eligible reports, whole days open and the station's zone. Rejected reports contribute no points.</p>
+            <form class="stack" method="post" th:action="@{/admin/priority/preview}">
+                <label>Severity multiplier <input class="form-control" name="severity" type="number" min="0" max="1000" th:value="${weights.severity}" required></label>
+                <label>Points per eligible report <input class="form-control" name="reports" type="number" min="0" max="1000" th:value="${weights.reports}" required></label>
+                <label>Points per day open <input class="form-control" name="agePerDay" type="number" min="0" max="1000" th:value="${weights.agePerDay}" required></label>
+                <div class="action-row">
+                    <button class="button" type="submit">Preview ranking</button>
+                    <button class="button button-outline" type="submit" th:formaction="@{/admin/analytics/priority}">Save weights</button>
+                </div>
+            </form>
+        </section>
+        <section class="panel">
+            <h2>Zone weights</h2>
+            <p>Zone points are added once per incident. The preview uses the saved zone weights shown here.</p>
+            <dl class="stats"><div th:each="zone : ${zoneWeights}"><dt th:text="${zone.zone}"></dt><dd th:text="${zone.weight}"></dd></div></dl>
+            <p th:if="${zoneWeights.isEmpty()}" class="muted">All zones currently add zero points.</p>
+            <form class="stack inventory" method="post" th:action="@{/admin/analytics/zones}">
+                <label>Zone <input class="form-control" name="zone" maxlength="40" required></label>
+                <label>Points <input class="form-control" type="number" name="weight" min="0" max="1000" value="0" required></label>
+                <button class="button button-outline" type="submit">Save zone weight</button>
+            </form>
+        </section>
+    </div>
+    <section class="panel inventory" th:if="${preview != null}">
+        <h2>Proposed ranking</h2>
+        <p>Preview of up to 12 active incidents. Your changes have not been saved.</p>
+        <p th:if="${preview.isEmpty()}">No active incidents to rank.</p>
+        <div class="table-wrap" th:unless="${preview.isEmpty()}">
+            <table class="management-table">
+                <thead><tr><th scope="col">Current rank</th><th scope="col">Proposed rank</th><th scope="col">Fault</th><th scope="col">Current score</th><th scope="col">Proposed score</th><th scope="col">Point change</th></tr></thead>
+                <tbody>
+                <tr th:each="row : ${preview}">
+                    <td th:text="${row.currentRank}"></td>
+                    <td th:text="${row.proposedRank}"></td>
+                    <th scope="row">
+                        <a th:href="@{/incidents/{id}(id=${row.incidentId})}" th:text="${row.faultLabel}"></a>
+                        <small th:text="|${row.assetName} · ${row.zone}|"></small>
+                    </th>
+                    <td th:text="${row.currentScore}"></td>
+                    <td th:text="${row.proposedScore}"></td>
+                    <td th:with="delta=${row.proposedScore - row.currentScore}"
+                        th:text="${delta > 0 ? '+' + delta : delta}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

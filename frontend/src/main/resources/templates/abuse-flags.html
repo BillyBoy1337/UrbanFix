@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Abuse flags')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Abuse flags', 'Review moderator concerns and the original evidence before changing account access.')}"></header>
+    <div th:replace="~{layout :: messages}"></div>
+    <th:block th:if="${flags.items.isEmpty()}">
+        <section th:replace="~{components/empty-state :: empty('No abuse flags', 'Flags submitted by a moderator will appear here.')}"></section>
+    </th:block>
+    <div class="stack">
+        <article class="panel" th:each="flag : ${flags.items}">
+            <div class="card-heading">
+                <h2>Moderator concern</h2>
+                <span th:replace="~{components/badges :: badge(${flag.status}, ${#strings.capitalize(#strings.toLowerCase(flag.status.name()))})}"></span>
+            </div>
+            <p th:text="${flag.reason}"></p>
+            <div class="action-row"><a th:href="@{/incidents/{id}(id=${flag.incidentId})}">Inspect incident and report evidence</a></div>
+            <details class="inventory">
+                <summary>Account actions</summary>
+                <p>This action takes effect immediately for the flagged account.</p>
+                <form class="action-row" th:action="@{/admin/accounts/{id}/suspension(id=${flag.citizenId})}" method="post">
+                    <input type="hidden" name="returnToFlags" value="true">
+                    <button class="button button-outline" type="submit" name="suspended" value="true">Suspend flagged account</button>
+                    <button class="button button-outline" type="submit" name="suspended" value="false">Reactivate flagged account</button>
+                </form>
+            </details>
+            <form th:if="${flag.status.name() == 'OPEN'}" th:action="@{/admin/abuse-flags/{id}/review(id=${flag.id})}" method="post" class="action-row">
+                <button class="button" type="submit">Mark reviewed</button>
+            </form>
+        </article>
+    </div>
+    <nav class="pagination-row" aria-label="Abuse flag pages">
+        <a th:if="${flags.page > 0}" th:href="@{/admin/abuse-flags(page=${flags.page-1})}">Previous</a>
+        <a th:if="${flags.hasNext()}" th:href="@{/admin/abuse-flags(page=${flags.page+1})}">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

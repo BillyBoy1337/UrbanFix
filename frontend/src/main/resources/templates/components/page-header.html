@@ -1,0 +1,12 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<header class="page-title" th:fragment="page(title, description)">
+    <div>
+        <p class="eyebrow">UrbanFix workspace</p>
+        <h1 th:text="${title}">Page title</h1>
+        <p th:if="${description != null and !#strings.isEmpty(description)}" th:text="${description}">Page description</p>
+    </div>
+</header>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Complaints')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <div class="page-title">
+        <h1>Complaints</h1>
+        <p>Open an incident to review its individual reports and submitted evidence.</p>
+        <a class="button button-outline" th:href="@{/incidents}">Browse incidents</a>
+    </div>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="action-row" aria-label="Complaint status">
+        <a class="button button-outline button-small" th:each="option : ${statuses}"
+           th:href="@{/moderation/complaints(status=${option})}" th:text="${option}"
+           th:attr="aria-current=${option == status ? 'true' : null}"></a>
+    </div>
+    <div class="stack inventory">
+        <article class="panel" th:each="complaint : ${complaints.items}">
+            <h2><a th:href="@{/incidents/{id}(id=${complaint.incidentId})}">Open incident</a></h2>
+            <p th:text="${complaint.reason}"></p>
+            <p><span th:replace="~{components/badges :: badge(${complaint.status}, ${#strings.capitalize(#strings.toLowerCase(complaint.status.name()))})}"></span></p>
+            <p th:if="${complaint.decisionReason}" th:text="${complaint.decisionReason}"></p>
+            <form class="stack" method="post"
+                  th:if="${viewer.role.name() == 'MODERATOR' and complaint.status.name() == 'OPEN'}"
+                  th:action="@{/moderation/complaints/{id}(id=${complaint.id})}">
+                <label>Decision reason <textarea class="form-control" name="reason" maxlength="500" required></textarea></label>
+                <div class="action-row">
+                    <button class="button" type="submit" name="status" value="UPHELD">Uphold</button>
+                    <button class="button button-outline" type="submit" name="status" value="DISMISSED">Dismiss</button>
+                </div>
+            </form>
+        </article>
+    </div>
+    <p th:if="${complaints.items.isEmpty()}">No complaints with this status.</p>
+    <nav class="pagination-row" aria-label="Complaint pages">
+        <a th:if="${complaints.page > 0}" th:href="@{/moderation/complaints(status=${status},page=${complaints.page-1})}">Previous</a>
+        <a th:if="${complaints.hasNext()}" th:href="@{/moderation/complaints(status=${status},page=${complaints.page+1})}">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<div class="panel" th:fragment="card(label, value, path)" th:classappend="${path != null} ? 'metric-link'">
+    <a th:if="${path != null}" th:href="${path}">
+        <span th:text="${label}"></span>
+        <strong class="metric" th:text="${value}"></strong>
+    </a>
+    <th:block th:unless="${path != null}">
+        <span th:text="${label}"></span>
+        <strong class="metric" th:text="${value}"></strong>
+    </th:block>
+</div>

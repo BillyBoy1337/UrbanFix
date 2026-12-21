@@ -1,0 +1,15 @@
+{
+  "uid": "urbanfix-business",
+  "title": "UrbanFix Module D Prioritization",
+  "tags": ["urbanfix", "business", "module-d"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {"id":1,"type":"bargauge","title":"Active incident priority ranking","gridPos":{"h":10,"w":24,"x":0,"y":0},"targets":[{"expr":"topk(20, urbanfix_incident_priority)","instant":true,"range":false,"legendFormat":"{{incident}} · {{zone}} · {{state}}"}],"options":{"orientation":"horizontal","displayMode":"gradient","reduceOptions":{"calcs":["lastNotNull"],"values":false}}},
+    {"id":2,"type":"timeseries","title":"Incidents by state","gridPos":{"h":8,"w":12,"x":0,"y":10},"targets":[{"expr":"sum by (state) (urbanfix_incidents_by_state)","legendFormat":"{{state}}"}]},
+    {"id":3,"type":"stat","title":"Mean resolution time (hours)","gridPos":{"h":8,"w":6,"x":12,"y":10},"targets":[{"expr":"urbanfix_mean_resolution_hours"}]},
+    {"id":4,"type":"stat","title":"Active incidents","gridPos":{"h":8,"w":6,"x":18,"y":10},"targets":[{"expr":"urbanfix_active_incidents"}]}
+  ]
+}

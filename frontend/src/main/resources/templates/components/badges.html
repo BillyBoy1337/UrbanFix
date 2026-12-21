@@ -1,0 +1,7 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<span class="status-chip" th:fragment="badge(value, label)"
+      th:attr="data-status=${value.name()}" th:text="${label}">Status</span>
+</body>
+</html>

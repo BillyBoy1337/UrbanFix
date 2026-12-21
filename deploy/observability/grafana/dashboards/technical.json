@@ -1,0 +1,15 @@
+{
+  "uid": "urbanfix-technical",
+  "title": "UrbanFix Technical Health",
+  "tags": ["urbanfix", "technical"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {"id":1,"type":"timeseries","title":"HTTP request rate by service","gridPos":{"h":8,"w":12,"x":0,"y":0},"targets":[{"expr":"sum by (service, instance) (rate(http_server_requests_seconds_count{application!~\"prometheus|grafana\"}[5m]))","legendFormat":"{{service}} {{instance}}"}]},
+    {"id":2,"type":"timeseries","title":"HTTP 5xx rate","gridPos":{"h":8,"w":12,"x":12,"y":0},"targets":[{"expr":"sum by (service, instance) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) or on(service, instance) (0 * up{job=\"urbanfix\"})","legendFormat":"{{service}} {{instance}}"}]},
+    {"id":3,"type":"timeseries","title":"JVM heap used","gridPos":{"h":8,"w":12,"x":0,"y":8},"targets":[{"expr":"sum by (service, instance) (jvm_memory_used_bytes{area=\"heap\"})","legendFormat":"{{service}} {{instance}}"}]},
+    {"id":4,"type":"timeseries","title":"HTTP p95 latency","gridPos":{"h":8,"w":12,"x":12,"y":8},"targets":[{"expr":"histogram_quantile(0.95, sum by (le, service, instance) (rate(http_server_requests_seconds_bucket[5m])))","legendFormat":"{{service}} {{instance}}"}]}
+  ]
+}

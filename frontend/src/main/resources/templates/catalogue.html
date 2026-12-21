@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Catalogue')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <div class="page-title"><h1>Asset catalogue</h1>
+        <p>Categories group the fault types citizens can choose when they report a charger problem.</p>
+    </div>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="two-col">
+        <section class="panel">
+            <h2>Categories and fault types</h2>
+            <label hidden data-catalogue-search>Find a category or fault type
+                <input class="form-control" type="search">
+            </label>
+            <div th:each="item : ${catalogue}" class="inventory" data-catalogue-category>
+                <div class="card-heading">
+                    <h3 th:text="${item.category.label}"></h3>
+                    <button type="button" class="text-button" data-edit-category hidden
+                            th:attr="data-code=${item.category.code},data-label=${item.category.label}">Edit category</button>
+                </div>
+                <ul class="overview-list">
+                    <li th:each="fault : ${item.faults}" data-catalogue-fault>
+                        <span th:text="${fault.label}"></span>
+                        <button type="button" class="text-button" data-edit-fault hidden
+                                th:attr="data-category=${item.category.code},data-code=${fault.code},data-label=${fault.label}">Edit fault</button>
+                    </li>
+                </ul>
+            </div>
+            <p role="status" data-catalogue-empty hidden>No entries match your search.</p>
+        </section>
+        <section class="panel stack">
+            <p class="muted">Codes identify entries in the reporting system. Saving an existing code updates its label for future reports. Earlier incident records keep their recorded labels.</p>
+            <h2>Add or update a category</h2>
+            <form class="stack" th:action="@{/admin/catalog/categories}" method="post" data-category-editor>
+                <label>Code (letters, digits or underscores) <input name="code" class="form-control" pattern="[A-Za-z0-9_]{1,32}" required></label>
+                <label>Label <input name="label" class="form-control" maxlength="100" required></label>
+                <button class="button" type="submit">Save category</button>
+            </form>
+            <h2>Add or update a fault type</h2>
+            <form class="stack" th:action="@{/admin/catalog/faults}" method="post" data-fault-editor>
+                <label>Category <select name="category" class="form-select" required>
+                    <option th:each="item : ${catalogue}" th:value="${item.category.code}" th:text="${item.category.label}"></option>
+                </select></label>
+                <label>Code (letters, digits or underscores) <input name="code" class="form-control" pattern="[A-Za-z0-9_]{1,32}" required></label>
+                <label>Label <input name="label" class="form-control" maxlength="100" required></label>
+                <button class="button button-outline" type="submit">Save fault type</button>
+            </form>
+        </section>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

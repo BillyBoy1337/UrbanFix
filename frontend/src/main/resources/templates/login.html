@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer == null ? 'SYSTEM' : viewer.theme}">
+<head th:replace="~{layout :: head('Sign in')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell narrow">
+    <section class="panel" th:if="${uiPreview}" aria-labelledby="preview-roles">
+        <h2 id="preview-roles">Preview a role</h2>
+        <div class="action-row">
+            <form th:each="account : ${previewRoles}" th:action="@{/login}" method="post">
+                <input type="hidden" name="username" th:value="${account.email}">
+                <input type="hidden" name="password" th:value="${previewPassword}">
+                <button class="button button-outline button-small" type="submit"
+                        th:text="${#strings.replace(#strings.capitalize(#strings.toLowerCase(account.role.name())), '_', ' ')}">Role</button>
+            </form>
+        </div>
+    </section>
+    <section class="panel">
+        <h1>Sign in</h1>
+        <p>Track your reports and access your UrbanFix workspace.</p>
+        <p class="notice notice-success" th:if="${param.registered}" role="status">Account created. You can now sign in.</p>
+        <p class="notice notice-success" th:if="${param.updated}" role="status">Credentials updated. Sign in again to continue.</p>
+        <p class="notice notice-error" th:if="${param.expired}" role="alert">Your session has expired or your access changed.</p>
+        <p class="notice notice-error" th:if="${param.error}" role="alert">Sign-in failed. Check your email and password and try again.</p>
+        <p class="notice notice-error" th:if="${param.unavailable}" role="alert">Sign-in is temporarily unavailable. Please try again shortly.</p>
+        <form class="stack" th:action="@{/login}" method="post">
+            <label>Email <input name="username" class="form-control" type="email" autocomplete="username" required></label>
+            <label for="login-password">Password <input id="login-password" name="password" class="form-control" type="password" autocomplete="current-password" required></label>
+            <button class="text-button password-toggle" type="button" data-password-toggle aria-controls="login-password" hidden>Show password</button>
+            <button class="button" type="submit">Sign in</button>
+        </form>
+        <p class="panel-footer">New to UrbanFix? <a th:href="@{/register}">Create an account</a></p>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

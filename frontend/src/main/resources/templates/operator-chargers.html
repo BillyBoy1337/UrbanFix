@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Inventory')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <div class="page-title">
+        <h1>Charger inventory</h1>
+        <p>Manage your chargers and review faults reported on your network.</p>
+        <a class="button" th:href="@{/incidents}">Open priority queue</a>
+    </div>
+    <div th:replace="~{layout :: messages}"></div>
+    <details class="panel">
+        <summary>Register a charger</summary>
+        <form class="stack" th:action="@{/operator/chargers}" method="post">
+            <div th:replace="~{charger-fields :: fields(null)}"></div>
+            <button class="button" type="submit">Register charger</button>
+        </form>
+    </details>
+    <div class="stack inventory">
+        <p th:if="${chargers.items.isEmpty()}">No chargers in your inventory.</p>
+        <details class="panel" th:each="charger : ${chargers.items}">
+            <summary><span th:text="${charger.name}"></span> <span class="muted" th:text="${charger.active ? 'Active' : 'Inactive'}"></span></summary>
+            <form class="stack" th:action="@{/operator/chargers/{id}(id=${charger.id})}" method="post">
+                <div th:replace="~{charger-fields :: fields(${charger})}"></div>
+                <button class="button" type="submit">Save charger</button>
+            </form>
+        </details>
+    </div>
+    <nav class="pagination-row" aria-label="Inventory pages">
+        <a th:if="${chargers.page > 0}" th:href="@{/operator/chargers(page=${chargers.page-1})}">Previous</a>
+        <a th:if="${chargers.hasNext()}" th:href="@{/operator/chargers(page=${chargers.page+1})}">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

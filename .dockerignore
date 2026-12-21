@@ -1,0 +1,9 @@
+.git
+.env*
+**/target
+references
+build
+dist
+.DS_Store
+verification-evidence
+verification-backups

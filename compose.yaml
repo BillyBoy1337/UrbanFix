@@ -1,0 +1,202 @@
+name: urbanfix
+
+x-service-env: &service-env
+  EUREKA_URL: http://discovery:8080/eureka/
+  EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: '15'
+  EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: '5'
+  ZIPKIN_ENDPOINT: ${URBANFIX_ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+  TRACING_SAMPLING: ${URBANFIX_TRACING_SAMPLING:-1.0}
+  MANAGEMENT_TRACING_EXPORT_ENABLED: ${URBANFIX_TRACING_EXPORT_ENABLED:-true}
+  JAVA_TOOL_OPTIONS: ${URBANFIX_JAVA_OPTS:--Xms64m -Xmx384m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError}
+
+x-java-service: &java-service
+  init: true
+  stop_grace_period: 25s
+  healthcheck:
+    test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:8080/actuator/health/readiness]
+    interval: 5s
+    timeout: 3s
+    retries: 8
+    start_period: 240s
+
+x-stateful-dependencies: &stateful-dependencies
+  discovery:
+    condition: service_healthy
+  postgres:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}
+      ASSETS_DB_PASSWORD: ${ASSETS_DB_PASSWORD:?Set ASSETS_DB_PASSWORD}
+      INCIDENTS_DB_PASSWORD: ${INCIDENTS_DB_PASSWORD:?Set INCIDENTS_DB_PASSWORD}
+      PHOTOS_DB_PASSWORD: ${PHOTOS_DB_PASSWORD:?Set PHOTOS_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/database/01-service-databases.sh:/docker-entrypoint-initdb.d/01-service-databases.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  discovery:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: discovery }
+    environment:
+      <<: *service-env
+      EUREKA_SERVER_ENABLE_SELF_PRESERVATION: 'false'
+      EUREKA_SERVER_EVICTION_INTERVAL_TIMER_IN_MS: '5000'
+
+  identity:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: identity }
+    depends_on: *stateful-dependencies
+    environment:
+      <<: *service-env
+      JDBC_URL: jdbc:postgresql://postgres:5432/identity
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}
+      URBANFIX_DEMO_ENABLED: ${URBANFIX_DEMO_ENABLED:-true}
+      URBANFIX_DEMO_EXPANDED: ${URBANFIX_DEMO_EXPANDED:-false}
+      URBANFIX_DEMO_PASSWORD: ${URBANFIX_DEMO_PASSWORD:-}
+    ports:
+      - '127.0.0.1:18084:8080'
+
+  assets:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: assets }
+    depends_on: *stateful-dependencies
+    deploy:
+      replicas: 2
+    environment:
+      <<: *service-env
+      JDBC_URL: jdbc:postgresql://postgres:5432/assets
+      DB_PASSWORD: ${ASSETS_DB_PASSWORD:?Set ASSETS_DB_PASSWORD}
+      URBANFIX_DEMO_ENABLED: ${URBANFIX_DEMO_ENABLED:-true}
+      URBANFIX_DEMO_EXPANDED: ${URBANFIX_DEMO_EXPANDED:-false}
+
+  incidents:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: incidents }
+    depends_on: *stateful-dependencies
+    environment:
+      <<: *service-env
+      JDBC_URL: jdbc:postgresql://postgres:5432/incidents
+      DB_PASSWORD: ${INCIDENTS_DB_PASSWORD:?Set INCIDENTS_DB_PASSWORD}
+      URBANFIX_INTERNAL_SECRET: ${URBANFIX_INTERNAL_SECRET:?Set URBANFIX_INTERNAL_SECRET}
+    ports:
+      - '127.0.0.1:18085:8080'
+
+  photos:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: photos }
+    depends_on: *stateful-dependencies
+    environment:
+      <<: *service-env
+      JDBC_URL: jdbc:postgresql://postgres:5432/photos
+      DB_PASSWORD: ${PHOTOS_DB_PASSWORD:?Set PHOTOS_DB_PASSWORD}
+      URBANFIX_INTERNAL_SECRET: ${URBANFIX_INTERNAL_SECRET:?Set URBANFIX_INTERNAL_SECRET}
+    ports:
+      - '127.0.0.1:18086:8080'
+
+  frontend:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: frontend }
+    depends_on:
+      discovery:
+        condition: service_healthy
+      assets:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      URBANFIX_SECURE_COOKIES: ${URBANFIX_SECURE_COOKIES:-false}
+      URBANFIX_MONITORING_ASSETS_REPLICAS: ${URBANFIX_ASSETS_REPLICAS:-2}
+      URBANFIX_MONITORING_PROMETHEUS_URL: ${URBANFIX_PROMETHEUS_URL-http://prometheus:9090}
+      URBANFIX_MONITORING_GRAFANA_URL: ${URBANFIX_GRAFANA_URL-http://127.0.0.1:3000}
+
+  gateway:
+    <<: *java-service
+    build:
+      context: .
+      args: { MODULE: gateway }
+    depends_on:
+      discovery:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    environment: *service-env
+    ports:
+      - '127.0.0.1:${URBANFIX_PORT:-8080}:8080'
+
+  zipkin:
+    profiles: [observability]
+    image: openzipkin/zipkin:3.6.1
+    environment:
+      JAVA_OPTS: ${ZIPKIN_JAVA_OPTS:--Xms128m -Xmx256m}
+    ports:
+      - '127.0.0.1:9411:9411'
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - '127.0.0.1:9090:9090'
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:9090/-/ready]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+    depends_on:
+      discovery:
+        condition: service_healthy
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:

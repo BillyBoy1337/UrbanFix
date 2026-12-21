@@ -1,0 +1,73 @@
+.map-workspace {
+    display: grid;
+    grid-template-columns: minmax(16rem, .75fr) minmax(0, 1.65fr);
+    align-items: start;
+    gap: 1rem;
+}
+.map-workspace .map-panel { grid-column: 2; grid-row: 1; margin-bottom: 0; }
+.map-workspace .map-results { grid-column: 1; grid-row: 1; min-width: 0; }
+.map-results .card-grid { grid-template-columns: minmax(0, 1fr); }
+.map-workspace:has([data-map-panel]) .map-results-list { max-height: max(28rem, 69vh); overflow: auto; padding: .2rem .35rem .4rem .2rem; }
+.map-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem; background: var(--surface); }
+.map-toolbar h2 { margin: 0; font-size: 1.05rem; }
+.map-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.map-panel[data-map-mode] .map-canvas { height: clamp(28rem, 65vh, 48rem); }
+.map-panel:fullscreen .map-canvas { height: calc(100vh - 8rem); }
+.map-warning { padding: .7rem .85rem; background: var(--warning-bg); color: var(--warning-ink); }
+.map-warning p { margin: 0 0 .4rem; color: inherit; }
+.map-legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; padding: .75rem; margin: 0; list-style: none; background: var(--surface); }
+.map-legend li { display: flex; gap: .3rem; align-items: center; font-size: .77rem; color: var(--muted); }
+.map-caption { font-size: .82rem; }
+.map-swatch, .map-pin { background: var(--pin-color, #64748b); }
+.map-swatch { border-radius: 50%; width: .7rem; height: .7rem; }
+[data-tone="healthy"] { --pin-color: #047857; }
+[data-tone="reported"] { --pin-color: #a24f0a; }
+[data-tone="urgent"] { --pin-color: #b42318; }
+[data-tone="repair"] { --pin-color: #175cd3; }
+[data-tone="closed"] { --pin-color: #475467; }
+.map-pin {
+    display: grid;
+    place-items: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border: 2px solid white;
+    border-radius: 50%;
+    color: white;
+    box-shadow: 0 2px 6px rgb(0 0 0 / .32);
+}
+.map-pin svg { width: 1.1rem; height: 1.1rem; fill: currentColor; }
+.map-pin[data-selected] { outline: 3px solid #12b76a; outline-offset: 2px; }
+.map-cluster { background: #065f46; font-weight: 740; font-size: .85rem; }
+.map-note { margin: 0; padding: .55rem .85rem; background: var(--info-bg); color: var(--info-ink); font-size: .84rem; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { background: var(--surface); color: var(--ink); }
+.leaflet-tooltip { border-color: var(--border); }
+.leaflet-tooltip-top::before { border-top-color: var(--surface); }
+.leaflet-tooltip-bottom::before { border-bottom-color: var(--surface); }
+.leaflet-tooltip-left::before { border-left-color: var(--surface); }
+.leaflet-tooltip-right::before { border-right-color: var(--surface); }
+.leaflet-container .leaflet-popup-content a { color: var(--link); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.leaflet-container a.leaflet-popup-close-button:is(:hover, :focus) { color: var(--ink); }
+.map-popover { min-width: 10rem; }
+.map-popover p, .map-popover ul { margin: .35rem 0; }
+.map-popover ul { padding-left: 1.15rem; }
+[data-map-result][data-selected] { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.advanced-location { margin: 0 0 1rem; }
+.advanced-location > div { margin-top: .65rem; }
+.location-controls { align-self: end; }
+.location-controls p { margin: .35rem 0 0; }
+[data-theme="DARK"] .leaflet-tile-pane { filter: brightness(.83) invert(1) hue-rotate(172deg) saturate(.65); }
+@media (prefers-color-scheme: dark) {
+    [data-theme="SYSTEM"] .leaflet-tile-pane { filter: brightness(.83) invert(1) hue-rotate(172deg) saturate(.65); }
+}
+@media (max-width: 930px) {
+    .map-workspace { grid-template-columns: minmax(0, 1fr); }
+    .map-workspace .map-panel, .map-workspace .map-results { grid-row: auto; grid-column: auto; }
+    .map-panel[data-map-mode] .map-canvas { height: clamp(20rem, 50vh, 35rem); }
+    .map-workspace:has([data-map-panel]) .map-results-list { max-height: none; }
+}
+.search-bar > .advanced-location { flex: 1 1 100%; margin: 0; }
+
+.density-low { --pin-color: #a78bfa; }
+.density-medium { --pin-color: #7950d2; }
+.density-high { --pin-color: #4a1fb8; }

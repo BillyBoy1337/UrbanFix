@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer == null ? 'SYSTEM' : viewer.theme}">
+<head th:replace="~{layout :: head('Charger map')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <div class="page-title">
+        <h1>Charger map</h1>
+        <p>Search the registered network by address, connector, power or price. Fault markers reflect reports received by UrbanFix.</p>
+    </div>
+    <form class="search-bar" th:action="@{/chargers}" method="get" id="asset-search">
+        <label>Station or address <input class="form-control" name="query" th:value="${filters.query}" maxlength="100" placeholder="e.g. Praça de Camões"></label>
+        <label>Connector <select class="form-select" name="connector">
+            <option value="">Any connector</option>
+            <option th:each="type : ${({'Type 2','CCS Combo 2','CHAdeMO'})}"
+                    th:value="${type}" th:selected="${type == filters.connector}" th:text="${type}"></option>
+        </select></label>
+        <label>Minimum kW <input class="form-control" name="minPower" type="number" min="1" max="1000" step="any" th:value="${filters.minPower}"></label>
+        <label>Maximum €/kWh <input class="form-control" name="maxPrice" type="number" min="0" max="20" step=".01" th:value="${filters.maxPrice}"></label>
+        <label>Zone <input class="form-control" name="zone" th:value="${zone}" placeholder="All zones"></label>
+        <button class="button" type="submit">Search</button>
+        <a class="button button-outline" th:href="@{/chargers(zone='')}">Clear filters</a>
+        <details th:replace="~{components/map :: location(${latitude}, ${longitude}, ${radius})}"></details>
+    </form>
+    <div class="map-workspace" th:if="${showMap}">
+        <section th:replace="~{components/map :: panel('Charger locations', 'charger')}"></section>
+        <section th:replace="~{:: results}"></section>
+    </div>
+    <th:block th:unless="${showMap}"><section th:replace="~{:: results}"></section></th:block>
+    <th:block th:remove="all"><section aria-labelledby="results" class="map-results" th:fragment="results">
+        <h2 id="results" th:text="|${chargers.total} chargers|">Chargers</h2>
+        <p th:if="${chargers.items.isEmpty()}">No chargers match this search.</p>
+        <div class="card-grid map-results-list">
+            <article class="panel charger-card" th:each="charger : ${chargers.items}"
+                     data-map-result th:attr="data-lat=${charger.latitude},data-lon=${charger.longitude},data-tone=${faultTones == null ? 'unknown' : faultTones.getOrDefault(charger.id, 'unknown')}">
+                <p class="zone" th:text="${charger.zone}"></p>
+                <h3><a th:text="${charger.name}" th:href="@{/chargers/{id}(id=${charger.id})}"></a></h3>
+                <p th:text="${charger.address}"></p>
+                <dl class="stats"><div><dt>Connector</dt><dd th:text="${charger.connector}"></dd></div>
+                    <div><dt>Power</dt><dd th:text="|${charger.powerKw} kW|"></dd></div>
+                    <div><dt>Price</dt><dd th:text="|€${charger.pricePerKwh}/kWh|"></dd></div></dl>
+                <button th:if="${showMap}" class="text-button" type="button" data-map-focus hidden>Show charger on map</button>
+            </article>
+        </div>
+        <nav class="pagination-row" aria-label="Charger pages">
+            <a th:if="${chargers.page > 0}" th:href="@{/chargers(zone=${zone},latitude=${latitude},longitude=${longitude},radius=${radius},query=${filters.query},connector=${filters.connector},minPower=${filters.minPower},maxPrice=${filters.maxPrice},page=${chargers.page-1})}">Previous</a>
+            <a th:if="${chargers.hasNext()}" th:href="@{/chargers(zone=${zone},latitude=${latitude},longitude=${longitude},radius=${radius},query=${filters.query},connector=${filters.connector},minPower=${filters.minPower},maxPrice=${filters.maxPrice},page=${chargers.page+1})}">Next</a>
+        </nav>
+    </section></th:block>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+<script th:if="${showMap}" th:src="@{/webjars/leaflet/1.9.4/dist/leaflet.js}" defer></script>
+<script th:src="@{/js/map.js(v=3)}" defer></script>
+</body>
+</html>

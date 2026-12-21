@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Notifications')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell">
+    <header th:replace="~{components/page-header :: page('Notifications', 'Follow changes to your incidents and complaints.')}"></header>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="card-heading">
+        <nav class="action-row" aria-label="Notification filter">
+            <a class="button button-outline button-small" th:href="@{/notifications}" th:attr="aria-current=${!unreadOnly ? 'page' : null}">All activity</a>
+            <a class="button button-outline button-small" th:href="@{/notifications(unread=true)}"
+               th:attr="aria-current=${unreadOnly ? 'page' : null}" th:text="|Unread (${unreadCount})|"></a>
+        </nav>
+        <form th:if="${unreadCount > 0}" method="post" th:action="@{/notifications/read-all}">
+            <button class="button button-outline button-small" type="submit">Mark all as read</button>
+        </form>
+    </div>
+    <th:block th:if="${notifications.items.isEmpty()}">
+        <section th:replace="~{components/empty-state :: empty(${unreadOnly ? 'You are caught up' : 'No notifications yet'}, 'Updates to reported and confirmed faults will appear here.')}"></section>
+    </th:block>
+    <section class="panel inventory" th:unless="${notifications.items.isEmpty()}" aria-label="Incident activity">
+        <ul class="activity-list">
+            <li th:each="item : ${notifications.items}">
+                <div>
+                    <a th:href="@{/incidents/{id}(id=${item.incidentId})}" th:text="${item.state != null ? item.state.label() : (item.complaintStatus.name() == 'UPHELD' ? 'Complaint upheld' : 'Complaint dismissed')}"></a>
+                    <span th:text="${item.message}"></span>
+                    <time class="muted" th:datetime="${item.createdAt}" th:text="${#temporals.format(item.createdAt,'dd MMM yyyy, HH:mm','Europe/Lisbon')}"></time>
+                </div>
+                <form method="post" th:unless="${item.read}" th:action="@{/notifications/{id}(id=${item.id})}">
+                    <input type="hidden" name="unread" th:value="${unreadOnly}">
+                    <button class="button button-outline button-small" type="submit">Mark as read</button>
+                </form>
+            </li>
+        </ul>
+    </section>
+    <nav class="pagination-row" aria-label="Notification pages">
+        <a th:if="${notifications.page > 0}" th:href="@{/notifications(page=${notifications.page-1},unread=${unreadOnly})}">Previous</a>
+        <a th:if="${notifications.hasNext()}" th:href="@{/notifications(page=${notifications.page+1},unread=${unreadOnly})}">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

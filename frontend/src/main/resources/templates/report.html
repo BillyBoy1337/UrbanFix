@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:attr="data-theme=${viewer.theme}">
+<head th:replace="~{layout :: head('Report a fault')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main-content" class="shell form-page">
+    <a class="back-link" th:href="@{/chargers/{id}(id=${charger.id})}">← Charger details</a>
+    <section class="panel">
+        <h1>Report a fault</h1>
+        <p th:text="|${charger.name} · ${charger.address}|"></p>
+        <ol class="report-steps" aria-label="Report steps">
+            <li>Describe the fault</li>
+            <li>Check the location</li>
+            <li>Add photo evidence</li>
+        </ol>
+        <div th:replace="~{layout :: messages}"></div>
+        <section class="report-location inventory" th:if="${related != null and !related.isEmpty()}">
+            <h2>Is your fault already reported?</h2>
+            <p>Open an existing fault to confirm it. You can still submit a separate description or evidence.</p>
+            <ul class="activity-list">
+                <li th:each="incident : ${related}">
+                    <a th:href="@{/incidents/{id}(id=${incident.id})}" th:text="${incident.faultLabel}"></a>
+                    <span th:replace="~{components/badges :: badge(${incident.state}, ${incident.state.label()})}"></span>
+                </li>
+            </ul>
+        </section>
+        <p class="inventory" th:if="${relatedUnavailable}">Existing faults are temporarily unavailable. You can continue preparing this report.</p>
+        <form class="stack inventory" id="asset-search" th:action="@{/chargers/{id}/report(id=${charger.id})}" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="assetId" th:value="${charger.id}">
+            <input type="hidden" name="submissionKey" th:value="${submissionKey}">
+            <label>Fault
+                <select name="faultCode" class="form-select" required>
+                    <option value="">Choose a fault type</option>
+                    <option th:each="fault : ${faults}" th:value="${fault.code}" th:text="${fault.label}"
+                            th:selected="${input != null and input.faultCode == fault.code}"></option>
+                </select>
+            </label>
+            <fieldset class="stack">
+                <legend>How serious is the fault?</legend>
+                <p class="muted">Use High for a safety concern or a charger that cannot be used. Use Medium for limited use and Low for minor issues.</p>
+                <div class="action-row">
+                    <label th:each="severity : ${severities}" class="check">
+                        <input type="radio" name="severity" th:value="${severity}"
+                               th:checked="${input != null and input.severity == severity}" required>
+                        <span th:text="${severity}"></span>
+                    </label>
+                </div>
+            </fieldset>
+            <label>What happened?
+                <textarea name="comment" class="form-control" rows="4" maxlength="1000" th:text="${input?.comment}" required></textarea>
+            </label>
+            <section class="report-location">
+                <h2>Confirm the location</h2>
+                <p>The charger location is used by default. If you report from somewhere else, your position is stored with the report and the incident stays at the charger.</p>
+                <details class="advanced-location">
+                    <summary>Adjust coordinates</summary>
+                    <div class="form-grid">
+                        <label>Latitude <input name="latitude" class="form-control" type="number" step="any" min="-90" max="90"
+                                               th:value="${input == null ? charger.latitude : input.latitude}" required></label>
+                        <label>Longitude <input name="longitude" class="form-control" type="number" step="any" min="-180" max="180"
+                                                th:value="${input == null ? charger.longitude : input.longitude}" required></label>
+                    </div>
+                </details>
+                <button class="button button-outline button-small" type="button" data-locate hidden>Use my location</button>
+                <div id="location-status" role="status"></div>
+            </section>
+            <label>Photos <input name="photos" class="form-control" type="file" accept="image/jpeg,image/png" multiple
+                                 data-photo-input aria-describedby="photo-limit photo-feedback" required></label>
+            <p id="photo-limit">Attach one to three JPEG or PNG photos, up to 5 MB and 16 megapixels each.</p>
+            <p id="photo-feedback" class="photo-feedback" role="status" data-photo-feedback hidden></p>
+            <ul class="photo-grid photo-preview" data-photo-preview aria-label="Selected photos" hidden></ul>
+            <button class="button" type="submit">Submit report</button>
+        </form>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+<script th:src="@{/js/map.js(v=3)}" defer></script>
+</body>
+</html>
